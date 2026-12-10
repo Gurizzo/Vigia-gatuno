@@ -1,0 +1,19 @@
+# Secretos y configuración local
+.env
+config.local.yaml
+
+# Capturas reales de la cámara (datos personales: no van al repo).
+# La app las guarda en %APPDATA%\Vigilancia; esto es por si alguien las copia acá.
+capturas/
+evidencias/
+zonas/
+
+# Modelos descargados
+modelos/*
+!modelos/LEEME.md
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
