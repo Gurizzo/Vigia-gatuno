@@ -22,6 +22,7 @@ import cv2
 
 from .alertas import AvisoTelegram
 from .camara import capturar_una_imagen
+from .descubrimiento import CamaraEncontrada, ErrorOnvif, buscar_camaras, obtener_url_stream
 from .configuracion import (RAIZ, RUTA_XMEYE_SECUNDARIO, RUTAS_PREDEFINIDAS, Almacen, Camara,
                             validar_camara)
 
@@ -103,11 +104,13 @@ class ProcesoMotor:
 class DialogoCamara(tk.Toplevel):
     """Formulario para agregar o editar una cámara."""
 
-    def __init__(self, padre: "VentanaPrincipal", camara: Camara | None) -> None:
+    def __init__(self, padre: "VentanaPrincipal", camara: Camara | None,
+                 sugerida: CamaraEncontrada | None = None) -> None:
         super().__init__(padre)
         self.padre = padre
         self.almacen = padre.almacen
         self.camara = camara
+        self.sugerida = sugerida
         self.guardada = False
         self.title("Editar cámara" if camara else "Agregar cámara")
         self.resizable(False, False)
@@ -126,8 +129,9 @@ class DialogoCamara(tk.Toplevel):
             return entrada
 
         c = camara
-        fila(0, "Nombre", "nombre", c.nombre if c else "").focus_set()
-        fila(1, "IP", "ip", c.ip if c else "")
+        s = sugerida
+        fila(0, "Nombre", "nombre", c.nombre if c else (f"Cámara {s.ip}" if s else "")).focus_set()
+        fila(1, "IP", "ip", c.ip if c else (s.ip if s else ""))
         fila(2, "Puerto RTSP", "puerto", str(c.puerto) if c else "554")
         fila(3, "Usuario", "usuario", c.usuario if c else "admin")
         fila(4, "Contraseña", "clave", show="•")
@@ -137,6 +141,8 @@ class DialogoCamara(tk.Toplevel):
 
         ttk.Label(marco, text="Tipo de cámara").grid(row=6, column=0, sticky="w", pady=3)
         ruta_actual = c.ruta if c else RUTA_XMEYE_SECUNDARIO
+        if s and s.onvif and 34567 not in s.puertos:
+            ruta_actual = "/"  # se completa con «Detectar ruta (ONVIF)»
         tipo_actual = next((k for k, v in RUTAS_PREDEFINIDAS.items() if v == ruta_actual), "Otra")
         self.tipo = tk.StringVar(value=tipo_actual)
         combo = ttk.Combobox(marco, textvariable=self.tipo, state="readonly", width=40,
@@ -149,6 +155,9 @@ class DialogoCamara(tk.Toplevel):
 
         botones = ttk.Frame(marco)
         botones.grid(row=9, column=0, columnspan=2, pady=(12, 0), sticky="e")
+        self.boton_onvif = ttk.Button(botones, text="Detectar ruta (ONVIF)", command=self._detectar_ruta)
+        if s and s.onvif:
+            self.boton_onvif.pack(side="left", padx=4)
         self.boton_probar = ttk.Button(botones, text="Probar conexión", command=self._probar)
         self.boton_probar.pack(side="left", padx=4)
         ttk.Button(botones, text="Guardar", command=self._guardar).pack(side="left", padx=4)
@@ -200,6 +209,33 @@ class DialogoCamara(tk.Toplevel):
 
         en_segundo_plano(self, lambda: capturar_una_imagen(url, camara.transporte), al_terminar)
 
+    def _detectar_ruta(self) -> None:
+        """Pide la URL del video a la cámara por ONVIF con el usuario y la clave cargados."""
+        usuario = self.campos["usuario"].get().strip()
+        clave = self.campos["clave"].get()
+        if not clave and self.camara:
+            clave = self.almacen.clave(self.camara)
+        self.boton_onvif.state(["disabled"])
+        self.estado.config(text="Pidiendo la ruta del video a la cámara por ONVIF…")
+
+        def al_terminar(resultado, error):
+            if not self.winfo_exists():
+                return
+            self.boton_onvif.state(["!disabled"])
+            if error:
+                motivo = str(error) if isinstance(error, ErrorOnvif) else type(error).__name__
+                self.estado.config(text=f"No se pudo detectar la ruta: {motivo}")
+                return
+            puerto, ruta, resolucion = resultado
+            self.campos["puerto"].set(str(puerto))
+            self.campos["ruta"].set(ruta)
+            self.tipo.set(next((k for k, v in RUTAS_PREDEFINIDAS.items() if v == ruta), "Otra"))
+            extra = f" ({resolucion})" if resolucion else ""
+            self.estado.config(text=f"Ruta detectada{extra}. Probá la conexión.")
+
+        en_segundo_plano(self, lambda: obtener_url_stream(self.sugerida.xaddr, usuario, clave),
+                         al_terminar)
+
     def _guardar(self) -> None:
         armado = self._armar_camara()
         if not armado:
@@ -210,6 +246,74 @@ class DialogoCamara(tk.Toplevel):
         self.almacen.guardar_camara(camara, clave)
         self.guardada = True
         self.destroy()
+
+
+class DialogoBusqueda(tk.Toplevel):
+    """Busca cámaras en la red local (ONVIF y escaneo de puertos) y permite agregarlas."""
+
+    def __init__(self, padre: "VentanaPrincipal") -> None:
+        super().__init__(padre)
+        self.padre = padre
+        self.title("Buscar cámaras en la red")
+        self.transient(padre)
+        self.encontradas: dict[str, CamaraEncontrada] = {}
+        marco = ttk.Frame(self, padding=10)
+        marco.pack(fill="both", expand=True)
+        self.lista = ttk.Treeview(marco, columns=("camara", "onvif", "estado"), height=8,
+                                  selectmode="browse")
+        for columna, texto, ancho in (("#0", "IP", 120), ("camara", "Cámara", 250),
+                                      ("onvif", "ONVIF", 60), ("estado", "", 110)):
+            self.lista.heading(columna, text=texto)
+            self.lista.column(columna, width=ancho, anchor="w" if columna in ("#0", "camara") else "center")
+        self.lista.pack(fill="both", expand=True)
+        self.lista.bind("<Double-1>", lambda _e: self._agregar())
+        botones = ttk.Frame(marco)
+        botones.pack(fill="x", pady=(8, 0))
+        self.boton_buscar = ttk.Button(botones, text="Buscar de nuevo", command=self._buscar)
+        self.boton_buscar.pack(side="left")
+        ttk.Button(botones, text="Agregar seleccionada…", command=self._agregar).pack(side="left", padx=4)
+        ttk.Button(botones, text="Cerrar", command=self.destroy).pack(side="right")
+        self.estado = ttk.Label(marco, text="")
+        self.estado.pack(fill="x", pady=(6, 0))
+        self._buscar()
+
+    def _buscar(self) -> None:
+        self.boton_buscar.state(["disabled"])
+        self.estado.config(text="Buscando cámaras en la red… (unos 10 segundos)")
+
+        def al_terminar(encontradas, error):
+            if not self.winfo_exists():
+                return
+            self.boton_buscar.state(["!disabled"])
+            if error:
+                self.estado.config(text=f"Error al buscar ({type(error).__name__}).")
+                return
+            self.encontradas = {c.ip: c for c in encontradas}
+            self._mostrar()
+            self.estado.config(text=f"Se encontraron {len(encontradas)} cámara(s). "
+                                    "Elegí una y tocá «Agregar seleccionada…».")
+
+        en_segundo_plano(self, buscar_camaras, al_terminar)
+
+    def _mostrar(self) -> None:
+        agregadas = {c.ip for c in self.padre.almacen.listar()}
+        self.lista.delete(*self.lista.get_children())
+        for ip, camara in self.encontradas.items():
+            self.lista.insert("", "end", iid=ip, text=ip, values=(
+                camara.descripcion, "Sí" if camara.onvif else "No",
+                "Ya agregada" if ip in agregadas else ""))
+
+    def _agregar(self) -> None:
+        seleccion = self.lista.selection()
+        if not seleccion:
+            return
+        dialogo = DialogoCamara(self.padre, None, self.encontradas[seleccion[0]])
+        self.wait_window(dialogo)
+        if dialogo.guardada:
+            self.padre._refrescar_lista()
+            self.padre._registrar("Cámara guardada. Siguiente paso: «Dibujar zonas».")
+            if self.winfo_exists():
+                self._mostrar()
 
 
 class VentanaPrincipal(tk.Tk):
@@ -243,7 +347,8 @@ class VentanaPrincipal(tk.Tk):
 
         fila1 = ttk.Frame(cuadro)
         fila1.pack(fill="x", pady=(6, 0))
-        ttk.Button(fila1, text="Agregar…", command=self._agregar).pack(side="left")
+        ttk.Button(fila1, text="Buscar cámaras…", command=lambda: DialogoBusqueda(self)).pack(side="left")
+        ttk.Button(fila1, text="Agregar…", command=self._agregar).pack(side="left", padx=4)
         ttk.Button(fila1, text="Editar…", command=self._editar).pack(side="left", padx=4)
         ttk.Button(fila1, text="Borrar", command=self._borrar).pack(side="left")
         ttk.Button(fila1, text="Probar conexión", command=self._probar).pack(side="left", padx=4)
@@ -287,7 +392,7 @@ class VentanaPrincipal(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self._cerrar)
         self.after(300, self._leer_salida)
         if not self.almacen.listar():
-            self._registrar("No hay cámaras todavía: tocá «Agregar…» para cargar la primera.")
+            self._registrar("No hay cámaras todavía: tocá «Buscar cámaras…» para encontrarlas en la red.")
 
     # --- utilidades ---
     def _registrar(self, linea: str) -> None:

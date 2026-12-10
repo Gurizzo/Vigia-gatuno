@@ -22,6 +22,7 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - `vigilancia/zonas.py`: herramienta para dibujar el patio y el portón.
 - `vigilancia/configuracion.py`: `config.yaml` (parámetros) y `Almacen`: cámaras, zonas y Telegram en `%APPDATA%\Vigilancia` (o `VIGILANCIA_DATOS`), más la cámara opcional del `.env`.
 - `vigilancia/secretos.py`: claves y token en el Administrador de credenciales (keyring) y `enmascarar()`.
+- `vigilancia/descubrimiento.py`: búsqueda de cámaras (WS-Discovery multicast, escaneo de la /24 propia, ONVIF directo) y `obtener_url_stream()` (GetProfiles/GetStreamUri con WS-Security digest).
 - `vigilancia/interfaz.py`: ventana Tkinter; lanza `vigilancia` y `vigilancia.zonas` como procesos hijos.
 - `Vigilancia.bat`: prepara el entorno la primera vez y abre la ventana.
 
@@ -31,6 +32,10 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - **Contraseñas en el Administrador de credenciales** (`keyring`), nunca en archivos. La
   configuración no secreta va en `%APPDATA%\Vigilancia`, fuera del repo. El `.env` queda
   como opción avanzada.
+- **Descubrimiento sin dependencias extra**: SOAP ONVIF armado a mano con `requests` (en vez
+  de `onvif-zeep`/`WSDiscovery`, que suman muchas librerías). En la red real el multicast no
+  llega a todas las cámaras por Wi-Fi, por eso el escaneo de puertos + consulta ONVIF directa.
+  Nunca se prueban contraseñas; se elige el perfil de video más liviano.
 - **Detector YOLOX (Apache-2.0)** y no Ultralytics (AGPL), para no atar la licencia del repo.
   Corre en el procesador (~60 ms por imagen); la PC no tiene placa NVIDIA.
 - Las coordenadas de las zonas son **normalizadas (0-1)**, así sirven para cualquier resolución.
@@ -41,7 +46,8 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - Después de avisar un cruce no se avisa además la ausencia.
 
 ## Cámara
-- XiongMai (XMEye), placa XM533. RTSP en 554 con autenticación Digest, ONVIF en 8899.
+- XiongMai (XMEye), placas XM533/XM535 (informan marca "H264"). RTSP en 554 con Digest,
+  ONVIF en 8899 (GetDeviceInformation responde sin credenciales), XMEye en 34567.
 - La URL RTSP contiene la clave: nunca imprimirla. Para mostrar, `Camara.url_enmascarada()`;
   la salida de los procesos hijos pasa por `Almacen.enmascarar()`; los logs de OpenCV están
   silenciados porque pueden incluir la URL.

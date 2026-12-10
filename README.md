@@ -25,14 +25,34 @@ Requiere Windows con [Python 3.11](https://www.python.org/downloads/) o más nue
 
 1. Doble clic en **`Vigilancia.bat`**. La primera vez prepara todo (instala las librerías y baja
    el modelo de ~35 MB); después abre la ventana directo.
-2. **Agregar…** una cámara: nombre, IP, puerto, usuario, contraseña y tipo de cámara.
-   **Probar conexión** muestra una imagen si conecta. Se pueden cargar varias cámaras.
+2. **Buscar cámaras…** encuentra solas las cámaras de la red (ver abajo). Elegí una, tocá
+   **Agregar seleccionada…**, cargá usuario y contraseña y, si tiene ONVIF, **Detectar ruta
+   (ONVIF)** completa la ruta del video. **Probar conexión** muestra una imagen si conecta.
+   También se puede cargar a mano con **Agregar…**. Se pueden cargar varias cámaras.
 3. **Dibujar zonas**: se abre una imagen de la cámara. Clics en los vértices del **patio** y
    Enter; dos clics para la **línea del portón**; un clic del lado de **afuera**; Enter guarda.
    `Z` deshace y `Esc` sale. Cada cámara tiene sus propias zonas.
 4. Cargar el **bot de Telegram** (token y chat ID) y tocar **Probar aviso**.
 5. **▶ Vigilar**. Con "Ver la imagen en vivo" se abre una ventana con las detecciones.
    **Abrir evidencias** muestra las fotos de cada aviso.
+
+### Búsqueda automática de cámaras
+
+Como un VMS, **Buscar cámaras…** hace dos cosas:
+
+1. **ONVIF WS-Discovery**: manda una consulta por multicast (`239.255.255.250:3702`) y las
+   cámaras ONVIF contestan con su dirección. Después se les pide marca y modelo.
+2. **Escaneo de respaldo** de la red del propio equipo (la /24 de su IP) en los puertos típicos
+   de cámaras: 554 (RTSP), 80, 8000, 8080, 8899 (ONVIF), 34567 (XMEye) y 37777 (Dahua). A los
+   equipos que no contestaron el multicast (pasa en Wi-Fi) se les consulta ONVIF directo.
+
+La búsqueda **nunca prueba contraseñas**: sólo pide datos públicos (marca y modelo). La ruta del
+video se pide por ONVIF (`GetProfiles` + `GetStreamUri`) recién cuando cargás usuario y
+contraseña, y se elige el perfil más liviano.
+
+> En Windows, la primera vez el Firewall puede preguntar si Python puede usar la red: hay que
+> permitirlo en **redes privadas** para que lleguen las respuestas del multicast. Si no, igual
+> funciona el escaneo de respaldo.
 
 ### Crear el bot de Telegram (gratis, 2 minutos)
 
@@ -84,8 +104,9 @@ ruta tiene `{usuario}` y `{clave}` se reemplazan ahí; si no, van en la URL
 .venv\Scripts\python -m pytest
 ```
 
-Prueban la lógica de cruce y ausencia con recorridos de gato inventados, y la configuración de
-cámaras con un llavero en memoria: no usan la cámara ni credenciales reales.
+Prueban la lógica de cruce y ausencia con recorridos de gato inventados, la configuración de
+cámaras con un llavero en memoria y el descubrimiento con respuestas ONVIF simuladas: no usan
+la cámara, la red ni credenciales reales.
 
 ## Privacidad
 
