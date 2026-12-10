@@ -27,8 +27,15 @@ clic en `Vigilancia.bat` (requiere [Python 3.11](https://www.python.org/download
 .venv\Scripts\python -m vigilancia.demo
 ```
 
-El modo demo usa el mismo detector y la misma lógica que con una cámara real, sobre una escena
-inventada en la que el gato cruza el portón. No usa la cámara ni manda nada a Telegram.
+El modo demo es una **cámara simulada**: el video se genera por código (patio de adoquines, muro y
+portón de rejas dibujados con OpenCV) y el gato es una foto CC0 que recorre el patio y cruza el
+portón. **El detector corre de verdad** sobre esa escena (no se inyectan detecciones simuladas)
+y pasa por la misma lógica de seguimiento que con una cámara real. No usa ninguna cámara ni
+manda nada a Telegram.
+
+> **Privacidad:** el repo no tiene ninguna imagen de una cámara real (ni capturas, ni recortes,
+> ni versiones difuminadas). Las únicas imágenes son `docs/demo.gif` (cámara simulada) y la foto
+> CC0 del gato; una prueba automática falla si se agrega otra.
 
 ## Cómo funciona
 

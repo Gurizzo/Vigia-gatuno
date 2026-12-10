@@ -70,6 +70,12 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - Las pruebas usan un keyring en memoria y una carpeta temporal: no tocan las credenciales reales.
 
 ## Privacidad
+- **Regla estricta del usuario: ninguna imagen real de la cámara sale de la PC**, en ninguna forma
+  (repo, README, GIF, Releases, issues, PR): ni capturas, ni fotogramas, ni recortes, ni versiones
+  difuminadas (se ven la casa, el portón, los autos y las matrículas). GIF y capturas de la
+  ventana se hacen sólo con la cámara simulada (`vigilancia.demo`) y datos inventados (IPs de
+  documentación como 192.0.2.10). `tests/test_privacidad.py` falla si se versiona una imagen
+  que no esté en su lista de permitidas.
 - Las imágenes reales del patio quedan en `%APPDATA%\Vigilancia`. Igual `.gitignore` excluye
   `capturas/`, `evidencias/`, `zonas/` y `.env` por si se copian al repo. Para el README usar sólo
   imágenes inventadas.
