@@ -1,4 +1,7 @@
-# Vigilancia
+# Vigía gatuno (app Vigilancia)
+
+Repo: `Gurizzo/Vigia-gatuno` (público, licencia MIT). CI en GitHub Actions (`ci.yml`: pytest en
+Windows con Python 3.11, baja y verifica el modelo). Dependabot semanal para `pip` y `github-actions`.
 
 App en Python que mira una cámara IP de la red local y avisa por Telegram (y notificación de
 Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse en el patio.
@@ -73,9 +76,10 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 
 ## Publicación
 - Historial revisado el 10/12/2026: sin token, IPs reales, número de serie ni imágenes de la
-  cámara. Lo único personal es el email de autor de los commits (Gmail), igual que en Portfolio.
+  cámara. El autor de los commits se reescribió al email privado de GitHub (noreply) antes
+  del primer push.
 - `docs/demo.gif` es 100 % inventado (revisados todos los cuadros).
 
 ## Pendientes
-- Crear el repo en GitHub (nombre y visibilidad los decide el usuario) y un Release con el `.zip`.
+- Release con el `.zip` (probar `Vigilancia.bat` desde una carpeta limpia antes de publicarlo).
 - Si hay falsos avisos de noche, evaluar subir `confianza_minima` o usar el flujo principal.

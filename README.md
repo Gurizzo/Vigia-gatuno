@@ -1,6 +1,8 @@
-# Vigilancia 🐱
+# Vigía gatuno 🐱
 
-App en Python que mira una cámara IP de la red local y **avisa al celular cuando el gato sale
+[![CI](https://github.com/Gurizzo/Vigia-gatuno/actions/workflows/ci.yml/badge.svg)](https://github.com/Gurizzo/Vigia-gatuno/actions/workflows/ci.yml)
+
+**Vigilancia** es una app en Python que mira una cámara IP de la red local y **avisa al celular cuando el gato sale
 del patio**: cuando cruza la línea del portón hacia afuera o cuando hace un rato que no se lo ve.
 
 - Detección **local**, sin nube: YOLOX con OpenCV, en el procesador (no necesita placa de video).
@@ -150,3 +152,7 @@ hacia tu propio chat de Telegram.
   [scikit-image](https://github.com/scikit-image/scikit-image).
 - NumPy (BSD), PyYAML (MIT), python-dotenv (BSD), requests (Apache-2.0), tzdata (Apache-2.0),
   keyring (MIT). Tkinter viene con Python.
+
+## Licencia
+
+[MIT](LICENSE).
