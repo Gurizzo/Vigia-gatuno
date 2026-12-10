@@ -58,9 +58,13 @@ mucho mejor que el liviano).
 ### Crear el bot de Telegram (gratis, 2 minutos)
 
 1. En Telegram, hablarle a **@BotFather** → `/newbot` → elegir nombre. Te da el **token**.
-2. Mandarle cualquier mensaje a tu bot nuevo.
-3. Abrir en el navegador `https://api.telegram.org/bot<TOKEN>/getUpdates` y copiar el número de
-   `"chat":{"id": ...}`: es el **chat ID**.
+2. Abrir el chat con tu bot nuevo, tocar **Iniciar** o mandarle "hola". Hasta que no le escribís,
+   Telegram no informa el chat ID.
+3. Pegar el token en la ventana y tocar **Detectar chat ID**: se completa solo.
+4. **Probar aviso**.
+
+El token es un secreto: pegalo sólo en la ventana (queda en el Administrador de credenciales).
+Si se compartió, en @BotFather `/revoke` genera uno nuevo.
 
 ### Dónde se guarda cada cosa
 

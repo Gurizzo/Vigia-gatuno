@@ -31,9 +31,8 @@ AYUDA_TELEGRAM = (
     "1. En Telegram, hablale a @BotFather y mandale /newbot. Elegí un nombre.\n"
     "   Te da un TOKEN: pegalo en el campo Token.\n"
     "2. Mandale cualquier mensaje a tu bot nuevo.\n"
-    "3. Abrí en el navegador https://api.telegram.org/bot<TOKEN>/getUpdates\n"
-    "   y copiá el número que aparece en \"chat\":{\"id\": ...}. Va en Chat ID.\n"
-    "4. Guardar y Probar aviso."
+    "3. Pegá el token acá y tocá «Detectar chat ID»: se completa solo.\n"
+    "4. Probar aviso."
 )
 
 
@@ -375,7 +374,8 @@ class VentanaPrincipal(tk.Tk):
         botones_tele = ttk.Frame(tele)
         botones_tele.grid(row=2, column=1, sticky="w", pady=(6, 0))
         ttk.Button(botones_tele, text="Guardar", command=self._guardar_telegram).pack(side="left")
-        ttk.Button(botones_tele, text="Probar aviso", command=self._probar_aviso).pack(side="left", padx=4)
+        ttk.Button(botones_tele, text="Detectar chat ID", command=self._detectar_chat).pack(side="left", padx=4)
+        ttk.Button(botones_tele, text="Probar aviso", command=self._probar_aviso).pack(side="left")
         ttk.Button(botones_tele, text="¿Cómo creo el bot?",
                    command=lambda: messagebox.showinfo("Bot de Telegram", AYUDA_TELEGRAM, parent=self)
                    ).pack(side="left")
@@ -542,6 +542,27 @@ class VentanaPrincipal(tk.Tk):
         self.token.set("")
         self._refrescar_token()
         self._registrar("Datos de Telegram guardados (el token, en el Administrador de credenciales).")
+
+    def _detectar_chat(self) -> None:
+        token = self.token.get().strip() or self.almacen.token_telegram()
+        if not token:
+            messagebox.showwarning("Telegram", "Primero pegá el token del bot.", parent=self)
+            return
+        self._registrar("Buscando tu chat en Telegram…")
+
+        def al_terminar(resultado, error):
+            if error:
+                self._registrar(f"No se pudo detectar el chat: {error}")
+            elif resultado is None:
+                self._registrar("Telegram todavía no tiene mensajes para el bot: abrí el chat con tu "
+                                "bot, tocá «Iniciar» o mandale «hola», y volvé a tocar «Detectar chat ID».")
+            else:
+                id_chat, nombre = resultado
+                self.chat.set(id_chat)
+                self._guardar_telegram()
+                self._registrar(f"Chat detectado{f' ({nombre})' if nombre else ''}. Ahora tocá «Probar aviso».")
+
+        en_segundo_plano(self, lambda: AvisoTelegram.buscar_chat(token), al_terminar)
 
     def _probar_aviso(self) -> None:
         self._guardar_telegram()

@@ -168,3 +168,18 @@ def test_camara_desde_env_como_opcion_avanzada(tmp_path, llavero, monkeypatch):
     assert almacen.clave(camara) == "deenv"
     with pytest.raises(ValueError):
         almacen.guardar_camara(camara, "x")
+
+
+# --- Telegram ------------------------------------------------------------------------------
+def test_elegir_chat_toma_el_mensaje_mas_nuevo():
+    from vigilancia.alertas import elegir_chat
+    datos = {"ok": True, "result": [
+        {"update_id": 1, "message": {"chat": {"id": 111, "first_name": "Viejo"}}},
+        {"update_id": 2, "message": {"chat": {"id": 222, "first_name": "Ejemplo"}}},
+    ]}
+    assert elegir_chat(datos) == ("222", "Ejemplo")
+
+
+def test_elegir_chat_sin_mensajes():
+    from vigilancia.alertas import elegir_chat
+    assert elegir_chat({"ok": True, "result": []}) is None

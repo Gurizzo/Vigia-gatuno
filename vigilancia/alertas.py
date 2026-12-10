@@ -39,6 +39,21 @@ class AvisoTelegram:
     def configurado(self) -> bool:
         return bool(self._token and self._chat)
 
+    @staticmethod
+    def buscar_chat(token: str) -> tuple[str, str] | None:
+        """Busca el chat del último mensaje que recibió el bot. Devuelve (id, nombre) o None.
+
+        Telegram sólo lo informa después de que le escribís algo al bot.
+        """
+        try:
+            respuesta = requests.get(f"https://api.telegram.org/bot{token.strip()}/getUpdates",
+                                     timeout=15)
+        except requests.RequestException as error:
+            raise ConnectionError(f"Sin conexión con Telegram ({type(error).__name__}).") from None
+        if respuesta.status_code == 401 or respuesta.status_code == 404:
+            raise ValueError("El token no es válido.")
+        return elegir_chat(respuesta.json() if respuesta.content else {})
+
     def enviar(self, texto: str, ruta_foto: Path | None = None) -> bool:
         if not self.configurado:
             print("Telegram sin configurar: cargar el token y el chat en la ventana de Vigilancia.")
@@ -62,6 +77,18 @@ class AvisoTelegram:
             print(f"Telegram respondió {respuesta.status_code}: {descripcion.replace(self._token, '***')}")
             return False
         return True
+
+
+def elegir_chat(datos: dict) -> tuple[str, str] | None:
+    """Del resultado de getUpdates, el chat del mensaje más nuevo: (id, nombre)."""
+    for actualizacion in reversed(datos.get("result", [])):
+        mensaje = (actualizacion.get("message") or actualizacion.get("edited_message")
+                   or actualizacion.get("my_chat_member") or {})
+        chat = mensaje.get("chat")
+        if chat and "id" in chat:
+            nombre = chat.get("first_name") or chat.get("title") or chat.get("username") or ""
+            return str(chat["id"]), nombre
+    return None
 
 
 def notificar_windows(titulo: str, texto: str) -> None:
