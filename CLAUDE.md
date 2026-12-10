@@ -1,0 +1,91 @@
+# Vigía gatuno (app Vigilancia)
+
+Repo: `Gurizzo/Vigia-gatuno` (público, licencia MIT). CI en GitHub Actions (`ci.yml`: pytest en
+Windows con Python 3.11, baja y verifica el modelo). Dependabot semanal para `pip` y `github-actions`.
+
+App en Python que mira una cámara IP de la red local y avisa por Telegram (y notificación de
+Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse en el patio.
+
+## Comandos
+- Ventana (lo normal para el usuario): doble clic en `Vigilancia.bat` o `.venv\Scripts\python -m vigilancia.interfaz`
+- Entorno: `python -m venv .venv` y `.venv\Scripts\python -m pip install -r requirements.txt`
+- Modelo: ver `modelos/LEEME.md` (YOLOX-S ONNX, no va al repo).
+- Pruebas: `.venv\Scripts\python -m pytest`
+- Dibujar zonas: `.venv\Scripts\python -m vigilancia.zonas --camara ID`
+- Captura con detecciones: `.venv\Scripts\python -m vigilancia --camara ID --captura`
+- Vigilar: `.venv\Scripts\python -m vigilancia --camara ID [--mostrar] [--video archivo]`
+- Aviso de prueba: `.venv\Scripts\python -m vigilancia --probar-aviso`
+- Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo`
+- Regenerar `docs/demo.gif`: `.venv\Scripts\python -m vigilancia.demo --grabar demo.mp4` y después
+  `ffmpeg -i demo.mp4 -vf "fps=5,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer" docs/demo.gif`
+
+## Estructura
+- `vigilancia/geometria.py`: punto en polígono, lado de la línea, cruce de segmentos (puro).
+- `vigilancia/seguimiento.py`: `MonitorGato`, la lógica de cruce, ausencia y regreso (pura, probada en `tests/`).
+- `vigilancia/detector.py`: YOLOX por OpenCV DNN, clase COCO 15 (`cat`).
+- `vigilancia/camara.py`: lectura RTSP en un hilo, con reconexión.
+- `vigilancia/alertas.py`: foto de evidencia, Telegram (`sendPhoto` con leyenda; si falla, `sendMessage`) y notificación de Windows. Probado con Telegram simulado en `tests/test_alertas.py`.
+- `vigilancia/zonas.py`: herramienta para dibujar el patio y el portón.
+- `vigilancia/configuracion.py`: `config.yaml` (parámetros) y `Almacen`: cámaras, zonas y Telegram en `%APPDATA%\Vigilancia` (o `VIGILANCIA_DATOS`), más la cámara opcional del `.env`.
+- `vigilancia/secretos.py`: claves y token en el Administrador de credenciales (keyring) y `enmascarar()`.
+- `vigilancia/descubrimiento.py`: búsqueda de cámaras (WS-Discovery multicast, escaneo de la /24 propia, ONVIF directo) y `obtener_url_stream()` (GetProfiles/GetStreamUri con WS-Security digest).
+- `vigilancia/interfaz.py`: ventana Tkinter; lanza `vigilancia` y `vigilancia.zonas` como procesos hijos.
+- `vigilancia/demo.py`: escena inventada (OpenCV) + foto CC0 en `vigilancia/recursos/`, mismo detector y seguimiento; para el portfolio y para probar sin cámara.
+- `Vigilancia.bat`: prepara el entorno la primera vez y abre la ventana.
+
+## Decisiones
+- **Ventana en Tkinter**: viene con Python y no abre puertos (una web local sí). Cada cámara
+  se vigila en un proceso aparte, así no se traba la ventana y se pueden vigilar varias.
+- **Contraseñas en el Administrador de credenciales** (`keyring`), nunca en archivos. La
+  configuración no secreta va en `%APPDATA%\Vigilancia`, fuera del repo. El `.env` queda
+  como opción avanzada.
+- **Descubrimiento sin dependencias extra**: SOAP ONVIF armado a mano con `requests` (en vez
+  de `onvif-zeep`/`WSDiscovery`, que suman muchas librerías). En la red real el multicast no
+  llega a todas las cámaras por Wi-Fi, por eso el escaneo de puertos + consulta ONVIF directa.
+  Nunca se prueban contraseñas.
+- **Detector YOLOX (Apache-2.0)** y no Ultralytics (AGPL), para no atar la licencia del repo.
+  Corre en el procesador (~60 ms por imagen); la PC no tiene placa NVIDIA.
+- Las coordenadas de las zonas son **normalizadas (0-1)**, así sirven para cualquier resolución.
+- Se usa el **flujo principal** (`stream=0`, 2304×1296 en la XM533) por defecto. Probado en la
+  cámara real de noche: con el secundario (800×448) el gato daba 32 % de confianza (por debajo
+  del umbral 0,35); con el principal, 77-79 %. Leerlo cuesta ~11 % de un núcleo. Por ONVIF se
+  elige el perfil más grande de hasta 2560 de ancho.
+- Se sigue el **punto de apoyo** (centro de abajo del recuadro), no el centro.
+- Para evitar falsos avisos: 2 detecciones seguidas para confirmar posición, la ausencia se
+  "arma" sólo después de confirmar al gato en el patio, y hay una espera entre avisos.
+- Después de avisar un cruce no se avisa además la ausencia.
+- **Se sigue a cada gato por separado** (pistas con asociación al más cercano, salto máximo 0,4
+  y olvido a los 5 s). Probado con la cámara real: seguir sólo al más cercano quedaba
+  "enganchado" a un gato quieto en el patio y no avisaba del que cruzaba.
+- "Volvió" se avisa tras una ausencia por tiempo, o cuando un gato entra desde afuera después
+  de un cruce (no porque otro gato siga en el patio).
+- Con `--video` los avisos salen marcados "PRUEBA con video".
+
+## Cámara
+- XiongMai (XMEye), placas XM533/XM535 (informan marca "H264"). RTSP en 554 con Digest,
+  ONVIF en 8899 (GetDeviceInformation responde sin credenciales), XMEye en 34567.
+- La URL RTSP contiene la clave: nunca imprimirla. Para mostrar, `Camara.url_enmascarada()`;
+  la salida de los procesos hijos pasa por `Almacen.enmascarar()`; los logs de OpenCV están
+  silenciados porque pueden incluir la URL.
+- Las pruebas usan un keyring en memoria y una carpeta temporal: no tocan las credenciales reales.
+
+## Privacidad
+- **Regla estricta del usuario: ninguna imagen real de la cámara sale de la PC**, en ninguna forma
+  (repo, README, GIF, Releases, issues, PR): ni capturas, ni fotogramas, ni recortes, ni versiones
+  difuminadas (se ven la casa, el portón, los autos y las matrículas). GIF y capturas de la
+  ventana se hacen sólo con la cámara simulada (`vigilancia.demo`) y datos inventados (IPs de
+  documentación como 192.0.2.10). `tests/test_privacidad.py` falla si se versiona una imagen
+  que no esté en su lista de permitidas.
+- Las imágenes reales del patio quedan en `%APPDATA%\Vigilancia`. Igual `.gitignore` excluye
+  `capturas/`, `evidencias/`, `zonas/` y `.env` por si se copian al repo. Para el README usar sólo
+  imágenes inventadas.
+
+## Publicación
+- Historial revisado el 10/12/2026: sin token, IPs reales, número de serie ni imágenes de la
+  cámara. El autor de los commits se reescribió al email privado de GitHub (noreply) antes
+  del primer push.
+- `docs/demo.gif` es 100 % inventado (revisados todos los cuadros).
+
+## Pendientes
+- Release con el `.zip` (probar `Vigilancia.bat` desde una carpeta limpia antes de publicarlo).
+- Si hay falsos avisos de noche, evaluar subir `confianza_minima` o usar el flujo principal.

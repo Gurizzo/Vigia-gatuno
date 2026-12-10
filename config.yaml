@@ -1,0 +1,19 @@
+# Configuración general de Vigilancia (se sube al repo: sin secretos ni datos personales).
+# Las cámaras, sus claves y zonas se cargan desde la ventana (python -m vigilancia.interfaz)
+# y se guardan fuera del repo, en %APPDATA%\Vigilancia y el Administrador de credenciales.
+
+detector:
+  modelo: modelos/yolox_s.onnx
+  confianza_minima: 0.35
+  imagenes_por_segundo: 3   # cuántas imágenes por segundo se analizan
+
+seguimiento:
+  segundos_ausencia: 60     # aviso si el gato no se ve en el patio durante este tiempo
+  confirmaciones: 2         # detecciones seguidas para confirmar una posición
+  espera_entre_alertas: 120 # segundos mínimos entre dos avisos del mismo tipo
+  avisar_regreso: true      # avisar cuando vuelve al patio después de una ausencia
+  largo_suavizado: 3
+
+alertas:
+  telegram: true
+  windows: true

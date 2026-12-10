@@ -1,0 +1,300 @@
+"""Configuración: parámetros generales (config.yaml, en el repo) y cámaras del usuario.
+
+Las cámaras, sus zonas y los ajustes de Telegram se guardan fuera del repo, en
+%APPDATA%\\Vigilancia (o en la carpeta de la variable VIGILANCIA_DATOS). Las claves van al
+Administrador de credenciales de Windows (ver secretos.py). Como opción avanzada, se puede
+definir una cámara con un archivo .env en la raíz del repo (CAMARA_IP, CAMARA_USUARIO, ...).
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import os
+import re
+import unicodedata
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from urllib.parse import quote
+
+import yaml
+from dotenv import load_dotenv
+
+from .secretos import borrar_secreto, enmascarar, guardar_secreto, obtener_secreto
+from .seguimiento import ParametrosSeguimiento, Zonas
+
+RAIZ = Path(__file__).resolve().parent.parent
+ARCHIVO_CONFIG = RAIZ / "config.yaml"
+ID_CAMARA_ENV = "env"
+
+RUTA_XMEYE_SECUNDARIO = "/user={usuario}&password={clave}&channel=1&stream=1.sdp?real_stream"
+RUTA_XMEYE_PRINCIPAL = "/user={usuario}&password={clave}&channel=1&stream=0.sdp?real_stream"
+# Se prefiere la alta calidad: con el flujo liviano (800×448), de noche el gato no llega al
+# umbral de confianza; con el principal se detecta bien y el procesador casi no lo nota.
+RUTAS_PREDEFINIDAS = {
+    "XMEye / XiongMai (alta calidad)": RUTA_XMEYE_PRINCIPAL,
+    "XMEye / XiongMai (liviano)": RUTA_XMEYE_SECUNDARIO,
+    "Hikvision": "/Streaming/Channels/102",
+    "Dahua / Imou": "/cam/realmonitor?channel=1&subtype=1",
+    "Genérica (usuario y clave en la URL)": "/",
+}
+
+
+# --- parámetros generales ---------------------------------------------------------------
+@dataclass
+class Configuracion:
+    datos: dict
+
+    @property
+    def detector(self) -> dict:
+        return self.datos["detector"]
+
+    @property
+    def alertas(self) -> dict:
+        return self.datos["alertas"]
+
+    def parametros_seguimiento(self) -> ParametrosSeguimiento:
+        return ParametrosSeguimiento(**self.datos["seguimiento"])
+
+
+def cargar_configuracion() -> Configuracion:
+    with open(ARCHIVO_CONFIG, encoding="utf-8") as archivo:
+        return Configuracion(yaml.safe_load(archivo))
+
+
+# --- cámaras ----------------------------------------------------------------------------
+def construir_url(ip: str, puerto: int, usuario: str, clave: str, ruta: str) -> str:
+    """Arma la URL RTSP. Si la ruta tiene {usuario}/{clave} (XMEye) van ahí; si no, en la URL."""
+    ruta = ruta.strip() or "/"
+    if not ruta.startswith("/"):
+        ruta = "/" + ruta
+    if "{usuario}" in ruta or "{clave}" in ruta:
+        ruta = ruta.replace("{usuario}", quote(usuario, safe="")).replace("{clave}", quote(clave, safe=""))
+        return f"rtsp://{ip}:{puerto}{ruta}"
+    credenciales = f"{quote(usuario, safe='')}:{quote(clave, safe='')}@" if usuario else ""
+    return f"rtsp://{credenciales}{ip}:{puerto}{ruta}"
+
+
+@dataclass
+class Camara:
+    id: str
+    nombre: str
+    ip: str
+    puerto: int = 554
+    usuario: str = ""
+    ruta: str = RUTA_XMEYE_PRINCIPAL
+    transporte: str = "tcp"
+    origen: str = field(default="app", compare=False)  # "app" o "env"
+
+    def url_rtsp(self, clave: str) -> str:
+        """Contiene la clave: no imprimir. Para mostrar, usar url_enmascarada()."""
+        return construir_url(self.ip, self.puerto, self.usuario, clave, self.ruta)
+
+    def url_enmascarada(self) -> str:
+        marca = "CLAVEOCULTA"  # sin caracteres que se codifiquen en la URL
+        return construir_url(self.ip, self.puerto, self.usuario, marca, self.ruta).replace(marca, "***")
+
+
+def validar_camara(nombre: str, ip: str, puerto: str | int) -> list[str]:
+    """Devuelve la lista de errores (vacía si todo está bien)."""
+    errores = []
+    if not nombre.strip():
+        errores.append("Falta el nombre.")
+    ip = ip.strip()
+    if not ip:
+        errores.append("Falta la IP.")
+    else:
+        try:
+            ipaddress.ip_address(ip)
+        except ValueError:
+            if re.fullmatch(r"[\d.]+", ip) or not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9-]{0,62})(\.[A-Za-z0-9-]{1,63})*", ip):
+                errores.append("La IP o el nombre de equipo no es válido.")
+    try:
+        if not 1 <= int(puerto) <= 65535:
+            raise ValueError
+    except (TypeError, ValueError):
+        errores.append("El puerto tiene que ser un número entre 1 y 65535.")
+    return errores
+
+
+def generar_id(nombre: str, existentes: set[str]) -> str:
+    """'Cámara del Patio' -> 'camara-del-patio' (sin tildes), único entre los existentes."""
+    base = unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode().lower()
+    base = re.sub(r"[^a-z0-9]+", "-", base).strip("-") or "camara"
+    if base == ID_CAMARA_ENV:
+        base = "camara-env"
+    candidato, numero = base, 2
+    while candidato in existentes:
+        candidato = f"{base}-{numero}"
+        numero += 1
+    return candidato
+
+
+def carpeta_datos() -> Path:
+    if os.environ.get("VIGILANCIA_DATOS"):
+        return Path(os.environ["VIGILANCIA_DATOS"])
+    return Path(os.environ.get("APPDATA", Path.home())) / "Vigilancia"
+
+
+class Almacen:
+    """Cámaras, zonas y ajustes del usuario, fuera del repo."""
+
+    def __init__(self, carpeta: Path | None = None, usar_env: bool = True) -> None:
+        self.carpeta = Path(carpeta) if carpeta else carpeta_datos()
+        self.carpeta.mkdir(parents=True, exist_ok=True)
+        self._usar_env = usar_env
+        if usar_env:
+            load_dotenv(RAIZ / ".env")
+
+    # rutas
+    @property
+    def _archivo_camaras(self) -> Path:
+        return self.carpeta / "camaras.yaml"
+
+    @property
+    def _archivo_ajustes(self) -> Path:
+        return self.carpeta / "ajustes.yaml"
+
+    def carpeta_evidencias(self, id_camara: str) -> Path:
+        return self.carpeta / "evidencias" / id_camara
+
+    def carpeta_capturas(self) -> Path:
+        return self.carpeta / "capturas"
+
+    def archivo_zonas(self, id_camara: str) -> Path:
+        return self.carpeta / "zonas" / f"{id_camara}.yaml"
+
+    # cámaras
+    def _leer_camaras(self) -> list[Camara]:
+        if not self._archivo_camaras.exists():
+            return []
+        with open(self._archivo_camaras, encoding="utf-8") as archivo:
+            datos = yaml.safe_load(archivo) or {}
+        return [Camara(**c) for c in datos.get("camaras", [])]
+
+    def _escribir_camaras(self, camaras: list[Camara]) -> None:
+        datos = {"camaras": [{k: v for k, v in asdict(c).items() if k != "origen"} for c in camaras]}
+        with open(self._archivo_camaras, "w", encoding="utf-8") as archivo:
+            archivo.write("# Cámaras de Vigilancia. Las claves NO están acá: están en el "
+                          "Administrador de credenciales de Windows.\n")
+            yaml.safe_dump(datos, archivo, allow_unicode=True, sort_keys=False)
+
+    def _camara_env(self) -> Camara | None:
+        if not self._usar_env or not os.environ.get("CAMARA_IP", "").strip():
+            return None
+        return Camara(id=ID_CAMARA_ENV, nombre="Cámara del .env", ip=os.environ["CAMARA_IP"].strip(),
+                      puerto=int(os.environ.get("CAMARA_PUERTO", "554") or 554),
+                      usuario=os.environ.get("CAMARA_USUARIO", "").strip(),
+                      ruta=os.environ.get("CAMARA_RUTA", "").strip() or RUTA_XMEYE_PRINCIPAL,
+                      origen="env")
+
+    def listar(self) -> list[Camara]:
+        camaras = self._leer_camaras()
+        desde_env = self._camara_env()
+        return camaras + ([desde_env] if desde_env else [])
+
+    def obtener(self, id_camara: str) -> Camara:
+        for camara in self.listar():
+            if camara.id == id_camara:
+                return camara
+        raise KeyError(f"No hay ninguna cámara con id '{id_camara}'.")
+
+    def nuevo_id(self, nombre: str) -> str:
+        return generar_id(nombre, {c.id for c in self.listar()})
+
+    def guardar_camara(self, camara: Camara, clave: str | None = None) -> None:
+        """Agrega o reemplaza la cámara. clave=None deja la clave guardada como estaba."""
+        if camara.origen == "env":
+            raise ValueError("La cámara del .env se edita en el archivo .env.")
+        camaras = [c for c in self._leer_camaras() if c.id != camara.id]
+        anterior = [c.id for c in self._leer_camaras()]
+        if camara.id in anterior:
+            camaras.insert(anterior.index(camara.id), camara)
+        else:
+            camaras.append(camara)
+        self._escribir_camaras(camaras)
+        if clave is not None:
+            guardar_secreto(f"camara:{camara.id}", clave)
+
+    def borrar_camara(self, id_camara: str) -> None:
+        self._escribir_camaras([c for c in self._leer_camaras() if c.id != id_camara])
+        borrar_secreto(f"camara:{id_camara}")
+        self.archivo_zonas(id_camara).unlink(missing_ok=True)
+
+    def clave(self, camara: Camara) -> str:
+        if camara.origen == "env":
+            return os.environ.get("CAMARA_CLAVE", "")
+        return obtener_secreto(f"camara:{camara.id}") or ""
+
+    def url_rtsp(self, camara: Camara) -> str:
+        """Contiene la clave: no imprimir."""
+        return camara.url_rtsp(self.clave(camara))
+
+    def enmascarar(self, texto: str, camara: Camara | None = None) -> str:
+        secretos = [self.token_telegram()]
+        if camara:
+            secretos.append(self.clave(camara))
+        return enmascarar(texto, secretos)
+
+    # zonas
+    def tiene_zonas(self, id_camara: str) -> bool:
+        return self.archivo_zonas(id_camara).exists()
+
+    def cargar_zonas(self, id_camara: str) -> Zonas | None:
+        archivo = self.archivo_zonas(id_camara)
+        if not archivo.exists():
+            return None
+        with open(archivo, encoding="utf-8") as f:
+            datos = yaml.safe_load(f)["zonas"]
+        return Zonas(patio=[tuple(p) for p in datos["patio"]],
+                     porton=(tuple(datos["porton"][0]), tuple(datos["porton"][1])),
+                     signo_afuera=int(datos["signo_afuera"]))
+
+    def guardar_zonas(self, id_camara: str, zonas: Zonas) -> None:
+        archivo = self.archivo_zonas(id_camara)
+        archivo.parent.mkdir(parents=True, exist_ok=True)
+        datos = {"zonas": {
+            "patio": [[round(x, 4), round(y, 4)] for x, y in zonas.patio],
+            "porton": [[round(x, 4), round(y, 4)] for x, y in zonas.porton],
+            "signo_afuera": zonas.signo_afuera,
+        }}
+        with open(archivo, "w", encoding="utf-8") as f:
+            f.write("# Zonas dibujadas con la herramienta de zonas (coordenadas 0-1)\n")
+            yaml.safe_dump(datos, f, allow_unicode=True, sort_keys=False)
+
+    # Telegram
+    def _leer_ajustes(self) -> dict:
+        if not self._archivo_ajustes.exists():
+            return {}
+        with open(self._archivo_ajustes, encoding="utf-8") as f:
+            return yaml.safe_load(f) or {}
+
+    def chat_telegram(self) -> str:
+        return str(self._leer_ajustes().get("telegram_chat_id") or
+                   os.environ.get("TELEGRAM_CHAT_ID", "")).strip()
+
+    def token_telegram(self) -> str:
+        return (obtener_secreto("telegram") or os.environ.get("TELEGRAM_TOKEN", "")).strip()
+
+    def guardar_telegram(self, chat_id: str, token: str | None) -> None:
+        """token=None deja el token guardado como estaba."""
+        ajustes = self._leer_ajustes()
+        ajustes["telegram_chat_id"] = chat_id.strip()
+        with open(self._archivo_ajustes, "w", encoding="utf-8") as f:
+            yaml.safe_dump(ajustes, f, allow_unicode=True)
+        if token is not None:
+            guardar_secreto("telegram", token.strip())
+
+
+def elegir_camara(almacen: Almacen, id_camara: str | None) -> Camara:
+    camaras = almacen.listar()
+    if id_camara:
+        try:
+            return almacen.obtener(id_camara)
+        except KeyError as error:
+            raise SystemExit(error.args[0]) from None
+    if len(camaras) == 1:
+        return camaras[0]
+    if not camaras:
+        raise SystemExit("No hay cámaras configuradas. Abrir la ventana: python -m vigilancia.interfaz")
+    raise SystemExit("Hay varias cámaras; elegir una con --camara: "
+                     + ", ".join(c.id for c in camaras))

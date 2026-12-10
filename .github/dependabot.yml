@@ -1,0 +1,17 @@
+# Dependabot: propone PR semanales para actualizar paquetes (y avisa de vulnerabilidades).
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Montevideo
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Montevideo

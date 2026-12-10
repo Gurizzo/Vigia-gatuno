@@ -1,0 +1,130 @@
+"""Herramienta para dibujar el patio y el portón sobre una imagen de la cámara.
+
+Uso:  python -m vigilancia.zonas [--camara ID]                (saca una imagen de la cámara)
+      python -m vigilancia.zonas --camara ID --imagen foto.jpg  (usa una imagen guardada)
+
+Pasos en la ventana:
+  1. Clic izquierdo para marcar los vértices del PATIO. Enter para cerrar el polígono.
+  2. Dos clics para la LÍNEA DEL PORTÓN.
+  3. Un clic del lado de AFUERA del portón.
+  Z deshace el último punto, Esc sale sin guardar. Se guarda en %APPDATA%\\Vigilancia\\zonas.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+import cv2
+
+from .camara import capturar_una_imagen
+from .configuracion import Almacen, elegir_camara
+from .dibujo import ROJO, VERDE, AMARILLO, dibujar_texto, dibujar_zonas
+from .geometria import lado_de_linea
+from .seguimiento import Zonas
+
+VENTANA = "Vigilancia - dibujar zonas"
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    analizador = argparse.ArgumentParser(prog="vigilancia.zonas")
+    analizador.add_argument("--camara", help="id de la cámara")
+    analizador.add_argument("--imagen", help="usar una imagen guardada en vez de la cámara")
+    argumentos = analizador.parse_args()
+    almacen = Almacen()
+    camara = elegir_camara(almacen, argumentos.camara)
+    if argumentos.imagen:
+        imagen = cv2.imread(argumentos.imagen)
+        if imagen is None:
+            raise SystemExit(f"No se pudo leer {argumentos.imagen}")
+    else:
+        print(f"Sacando una imagen de '{camara.nombre}'…")
+        imagen = capturar_una_imagen(almacen.url_rtsp(camara), camara.transporte)
+        if imagen is None:
+            raise SystemExit("No llegó imagen de la cámara. Revisar la IP, el usuario y la clave.")
+
+    alto, ancho = imagen.shape[:2]
+    patio: list[tuple[float, float]] = []
+    porton: list[tuple[float, float]] = []
+    afuera: list[tuple[float, float]] = []
+    etapa = ["patio"]
+
+    def al_hacer_clic(evento, x, y, _banderas, _param):
+        if evento != cv2.EVENT_LBUTTONDOWN:
+            return
+        punto = (x / ancho, y / alto)
+        if etapa[0] == "patio":
+            patio.append(punto)
+        elif etapa[0] == "porton":
+            porton.append(punto)
+            if len(porton) == 2:
+                etapa[0] = "afuera"
+        elif etapa[0] == "afuera":
+            afuera.append(punto)
+            etapa[0] = "listo"
+
+    cv2.namedWindow(VENTANA, cv2.WINDOW_NORMAL)
+    cv2.resizeWindow(VENTANA, min(ancho, 1280), min(alto, 720))
+    cv2.setMouseCallback(VENTANA, al_hacer_clic)
+    instrucciones = {
+        "patio": "1) Clic en los vertices del PATIO. Enter para cerrar. Z deshace.",
+        "porton": "2) Dos clics: extremos de la LINEA DEL PORTON.",
+        "afuera": "3) Un clic del lado de AFUERA del porton.",
+        "listo": "Listo. Enter guarda, Z rehace el ultimo paso, Esc sale.",
+    }
+
+    while True:
+        vista = imagen.copy()
+        px = [(int(x * ancho), int(y * alto)) for x, y in patio]
+        for i, p in enumerate(px):
+            cv2.circle(vista, p, 5, VERDE, -1)
+            if i:
+                cv2.line(vista, px[i - 1], p, VERDE, 2)
+        if etapa[0] != "patio" and len(px) > 2:
+            cv2.line(vista, px[-1], px[0], VERDE, 2)
+        for p in porton:
+            cv2.circle(vista, (int(p[0] * ancho), int(p[1] * alto)), 6, ROJO, -1)
+        if len(porton) == 2:
+            cv2.line(vista, *[(int(p[0] * ancho), int(p[1] * alto)) for p in porton], ROJO, 3)
+        for p in afuera:
+            cv2.putText(vista, "AFUERA", (int(p[0] * ancho), int(p[1] * alto)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, AMARILLO, 2)
+        dibujar_texto(vista, instrucciones[etapa[0]])
+        cv2.imshow(VENTANA, vista)
+
+        tecla = cv2.waitKey(30) & 0xFF
+        if tecla == 27 or cv2.getWindowProperty(VENTANA, cv2.WND_PROP_VISIBLE) < 1:
+            print("Salí sin guardar.")
+            break
+        if tecla in (ord("z"), ord("Z")):
+            if etapa[0] == "patio" and patio:
+                patio.pop()
+            elif etapa[0] == "porton":
+                if porton:
+                    porton.pop()
+                else:
+                    etapa[0] = "patio"
+            elif etapa[0] in ("afuera", "listo"):
+                afuera.clear()
+                porton.pop()
+                etapa[0] = "porton"
+        if tecla in (13, 10):
+            if etapa[0] == "patio" and len(patio) >= 3:
+                etapa[0] = "porton"
+            elif etapa[0] == "listo":
+                a, b = porton
+                signo = 1 if lado_de_linea(afuera[0], a, b) > 0 else -1
+                zonas = Zonas(patio=patio, porton=(a, b), signo_afuera=signo)
+                almacen.guardar_zonas(camara.id, zonas)
+                resultado = imagen.copy()
+                dibujar_zonas(resultado, zonas)
+                vista_previa = almacen.archivo_zonas(camara.id).with_suffix(".jpg")
+                cv2.imwrite(str(vista_previa), resultado)
+                print(f"Zonas de '{camara.nombre}' guardadas.")
+                break
+    cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()
