@@ -50,8 +50,10 @@ def main() -> None:
         return
 
     camara = elegir_camara(almacen, argumentos.camara)
+    # Con un video grabado, los avisos salen marcados para no confundirlos con uno real.
+    origen = f"{camara.nombre}, PRUEBA con video" if argumentos.video else camara.nombre
     avisador = Avisador(configuracion.alertas, telegram, almacen.carpeta_evidencias(camara.id),
-                        camara.nombre)
+                        origen)
     detector = DetectorGatos(RAIZ / configuracion.detector["modelo"],
                              configuracion.detector["confianza_minima"])
     zonas = almacen.cargar_zonas(camara.id)

@@ -124,11 +124,31 @@ def test_despues_de_cruzar_no_avisa_tambien_ausencia():
     assert tipos(recorrer(monitor, pasos)) == [CRUZO_PORTON]
 
 
-def test_con_dos_gatos_sigue_al_mas_cercano():
+def test_avisa_aunque_otro_gato_quede_quieto_en_el_patio():
+    """Caso real: un gato (o algo parecido) quieto en el patio no debe tapar al que sale."""
     monitor = nuevo_monitor(segundos_ausencia=1000)
-    otro = (0.9, 0.1)  # otro gato quieto afuera, lejos
-    eventos = recorrer(monitor, [
-        (0, [(0.3, 0.5), otro]), (1, [otro, (0.35, 0.5)]), (2, [(0.4, 0.5), otro]),
-    ])
-    assert eventos == []
-    assert monitor.lado == "adentro"
+    quieto = (0.2, 0.5)
+    recorrido = [(0.4, 0.5), (0.42, 0.5), (0.6, 0.5), (0.7, 0.5), (0.8, 0.5)]
+    pasos = [(t, [quieto, p] if t % 2 else [p, quieto]) for t, p in enumerate(recorrido)]
+    assert tipos(recorrer(monitor, pasos)) == [CRUZO_PORTON]
+
+
+def test_avisa_cuando_vuelve_a_entrar_por_el_porton():
+    monitor = nuevo_monitor(segundos_ausencia=1000)
+    ida_y_vuelta = [(0.4, 0.5), (0.4, 0.5), (0.7, 0.5), (0.7, 0.5), (0.4, 0.5), (0.4, 0.5)]
+    assert tipos(recorrer(monitor, [(t, [p]) for t, p in enumerate(ida_y_vuelta)])) == \
+        [CRUZO_PORTON, VOLVIO]
+
+
+def test_gato_quieto_afuera_no_avisa():
+    monitor = nuevo_monitor(segundos_ausencia=1000)
+    pasos = [(t, [(0.3, 0.5), (0.9, 0.1)]) for t in range(10)]
+    assert recorrer(monitor, pasos) == []
+    assert monitor.lado == "afuera"  # hay un gato confirmado afuera (sin cruzar el portón)
+
+
+def test_pista_que_no_se_ve_se_olvida():
+    monitor = nuevo_monitor(segundos_ausencia=1000)
+    recorrer(monitor, [(0, [(0.3, 0.5)]), (1, [(0.3, 0.5)])])
+    recorrer(monitor, [(t, []) for t in range(2, 10)])
+    assert monitor.posicion is None

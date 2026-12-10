@@ -47,6 +47,12 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - Para evitar falsos avisos: 2 detecciones seguidas para confirmar posición, la ausencia se
   "arma" sólo después de confirmar al gato en el patio, y hay una espera entre avisos.
 - Después de avisar un cruce no se avisa además la ausencia.
+- **Se sigue a cada gato por separado** (pistas con asociación al más cercano, salto máximo 0,4
+  y olvido a los 5 s). Probado con la cámara real: seguir sólo al más cercano quedaba
+  "enganchado" a un gato quieto en el patio y no avisaba del que cruzaba.
+- "Volvió" se avisa tras una ausencia por tiempo, o cuando un gato entra desde afuera después
+  de un cruce (no porque otro gato siga en el patio).
+- Con `--video` los avisos salen marcados "PRUEBA con video".
 
 ## Cámara
 - XiongMai (XMEye), placas XM533/XM535 (informan marca "H264"). RTSP en 554 con Digest,
