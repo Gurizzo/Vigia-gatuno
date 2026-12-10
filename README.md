@@ -4,7 +4,9 @@ App en Python que mira una cámara IP de la red local y **avisa al celular cuand
 del patio**: cuando cruza la línea del portón hacia afuera o cuando hace un rato que no se lo ve.
 
 - Detección **local**, sin nube: YOLOX con OpenCV, en el procesador (no necesita placa de video).
-- Aviso gratis por **Telegram** (con foto) y notificación de Windows.
+- Aviso gratis por **Telegram** con la **foto del momento** (recuadro del gato, patio y línea del
+  portón dibujados) y una leyenda con la alerta, la cámara, la fecha y la hora. Si la foto no
+  sale, llega igual el aviso de texto. También notificación de Windows.
 - Guarda una **foto de evidencia** de cada aviso.
 - Costo: **$0**. Todo es gratuito y de código abierto.
 
@@ -61,7 +63,8 @@ mucho mejor que el liviano).
 2. Abrir el chat con tu bot nuevo, tocar **Iniciar** o mandarle "hola". Hasta que no le escribís,
    Telegram no informa el chat ID.
 3. Pegar el token en la ventana y tocar **Detectar chat ID**: se completa solo.
-4. **Probar aviso**.
+4. **Probar aviso**: manda una foto actual de la cámara elegida en la lista (o una imagen de
+   prueba si no hay ninguna).
 
 El token es un secreto: pegalo sólo en la ventana (queda en el Administrador de credenciales).
 Si se compartió, en @BotFather `/revoke` genera uno nuevo.

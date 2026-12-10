@@ -19,6 +19,23 @@ def ahora_texto() -> str:
     return datetime.now(ZONA_HORARIA).strftime("%d/%m/%Y %H:%M:%S")
 
 
+def armar_leyenda(texto: str, nombre_camara: str = "", momento: str | None = None) -> str:
+    """Texto del aviso: qué pasó, en qué cámara y cuándo (dd/mm/aaaa HH:MM:SS, Montevideo)."""
+    lineas = [f"🐱 {texto}"]
+    if nombre_camara:
+        lineas.append(f"📷 {nombre_camara}")
+    lineas.append(f"🕒 {momento or ahora_texto()}")
+    return "\n".join(lineas)
+
+
+def imagen_de_prueba() -> np.ndarray:
+    """Imagen inventada para el aviso de prueba cuando no hay cámara a mano."""
+    imagen = np.full((360, 640, 3), (60, 90, 60), np.uint8)
+    cv2.putText(imagen, "Vigilancia", (40, 150), cv2.FONT_HERSHEY_SIMPLEX, 2, (255, 255, 255), 4)
+    cv2.putText(imagen, "aviso de prueba", (40, 230), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 210, 255), 3)
+    return imagen
+
+
 def guardar_evidencia(imagen: np.ndarray, carpeta: str | Path, tipo: str) -> Path:
     carpeta = Path(carpeta)
     carpeta.mkdir(parents=True, exist_ok=True)
@@ -55,26 +72,37 @@ class AvisoTelegram:
         return elegir_chat(respuesta.json() if respuesta.content else {})
 
     def enviar(self, texto: str, ruta_foto: Path | None = None) -> bool:
+        """Manda la foto con el texto como leyenda. Si la foto falla, manda igual el texto."""
         if not self.configurado:
             print("Telegram sin configurar: cargar el token y el chat en la ventana de Vigilancia.")
             return False
-        base = f"https://api.telegram.org/bot{self._token}"
-        try:
-            if ruta_foto:
+        if ruta_foto:
+            try:
                 with open(ruta_foto, "rb") as foto:
-                    respuesta = requests.post(f"{base}/sendPhoto", timeout=30,
-                                              data={"chat_id": self._chat, "caption": texto},
-                                              files={"photo": foto})
-            else:
-                respuesta = requests.post(f"{base}/sendMessage", timeout=30,
-                                          data={"chat_id": self._chat, "text": texto})
+                    if self._llamar("sendPhoto", {"chat_id": self._chat, "caption": texto[:1024]},
+                                    {"photo": foto}):
+                        return True
+            except OSError as error:
+                print(f"No se pudo leer la foto del aviso ({type(error).__name__}).")
+            print("La foto no salió: mando el aviso sólo con texto.")
+        return self._llamar("sendMessage", {"chat_id": self._chat, "text": texto})
+
+    def _llamar(self, metodo: str, datos: dict, archivos: dict | None = None) -> bool:
+        """Llama a la API de Telegram. Los errores se registran sin mostrar el token."""
+        try:
+            respuesta = requests.post(f"https://api.telegram.org/bot{self._token}/{metodo}",
+                                      data=datos, files=archivos, timeout=30)
         except requests.RequestException as error:
-            # El mensaje de error puede traer la URL con el token: mostrar solo el tipo.
-            print(f"No se pudo mandar el aviso por Telegram ({type(error).__name__}).")
+            # El mensaje de error trae la URL con el token: mostrar solo el tipo.
+            print(f"No se pudo mandar el aviso por Telegram ({metodo}: {type(error).__name__}).")
             return False
         if not respuesta.ok:
-            descripcion = respuesta.json().get("description", "") if respuesta.content else ""
-            print(f"Telegram respondió {respuesta.status_code}: {descripcion.replace(self._token, '***')}")
+            try:
+                descripcion = respuesta.json().get("description", "")
+            except ValueError:
+                descripcion = ""
+            print(f"Telegram respondió {respuesta.status_code} a {metodo}: "
+                  f"{descripcion.replace(self._token, '***')}")
             return False
         return True
 
@@ -122,8 +150,7 @@ class Avisador:
         self._nombre_camara = nombre_camara
 
     def avisar(self, texto: str, imagen: np.ndarray | None, tipo: str) -> Path | None:
-        origen = f" ({self._nombre_camara})" if self._nombre_camara else ""
-        texto = f"🐱 {texto}{origen}\n{ahora_texto()}"
+        texto = armar_leyenda(texto, self._nombre_camara)
         print(texto.replace("\n", " — "), flush=True)
         ruta = None
         if imagen is not None:

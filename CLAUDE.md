@@ -18,7 +18,7 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - `vigilancia/seguimiento.py`: `MonitorGato`, la lógica de cruce, ausencia y regreso (pura, probada en `tests/`).
 - `vigilancia/detector.py`: YOLOX por OpenCV DNN, clase COCO 15 (`cat`).
 - `vigilancia/camara.py`: lectura RTSP en un hilo, con reconexión.
-- `vigilancia/alertas.py`: foto de evidencia, Telegram y notificación de Windows.
+- `vigilancia/alertas.py`: foto de evidencia, Telegram (`sendPhoto` con leyenda; si falla, `sendMessage`) y notificación de Windows. Probado con Telegram simulado en `tests/test_alertas.py`.
 - `vigilancia/zonas.py`: herramienta para dibujar el patio y el portón.
 - `vigilancia/configuracion.py`: `config.yaml` (parámetros) y `Almacen`: cámaras, zonas y Telegram en `%APPDATA%\Vigilancia` (o `VIGILANCIA_DATOS`), más la cámara opcional del `.env`.
 - `vigilancia/secretos.py`: claves y token en el Administrador de credenciales (keyring) y `enmascarar()`.

@@ -17,7 +17,7 @@ import time
 
 import cv2
 
-from .alertas import Avisador, AvisoTelegram
+from .alertas import Avisador, AvisoTelegram, imagen_de_prueba
 from .camara import LectorCamara
 from .configuracion import RAIZ, Almacen, cargar_configuracion, elegir_camara
 from .detector import DetectorGatos
@@ -46,7 +46,7 @@ def main() -> None:
 
     if argumentos.probar_aviso:
         avisador = Avisador(configuracion.alertas, telegram, almacen.carpeta_evidencias("prueba"))
-        avisador.avisar("Aviso de prueba de Vigilancia.", None, "prueba")
+        avisador.avisar("Aviso de prueba de Vigilancia.", imagen_de_prueba(), "prueba")
         return
 
     camara = elegir_camara(almacen, argumentos.camara)

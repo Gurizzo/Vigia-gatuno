@@ -20,8 +20,9 @@ from tkinter import messagebox, ttk
 
 import cv2
 
-from .alertas import AvisoTelegram
+from .alertas import AvisoTelegram, armar_leyenda, guardar_evidencia, imagen_de_prueba
 from .camara import capturar_una_imagen
+from .dibujo import dibujar_zonas
 from .descubrimiento import CamaraEncontrada, ErrorOnvif, buscar_camaras, obtener_url_stream
 from .configuracion import (RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen, Camara,
                             validar_camara)
@@ -565,16 +566,37 @@ class VentanaPrincipal(tk.Tk):
         en_segundo_plano(self, lambda: AvisoTelegram.buscar_chat(token), al_terminar)
 
     def _probar_aviso(self) -> None:
+        """Manda un aviso de prueba con una foto actual de la cámara elegida (o una inventada)."""
         self._guardar_telegram()
         aviso = AvisoTelegram(self.almacen.token_telegram(), self.almacen.chat_telegram())
         if not aviso.configurado:
             messagebox.showwarning("Telegram", "Faltan el token o el chat ID.", parent=self)
             return
-        self._registrar("Mandando aviso de prueba…")
+        seleccion = self.lista.selection()
+        camara = self.almacen.obtener(seleccion[0]) if seleccion else None
+        url = self.almacen.url_rtsp(camara) if camara else None
+        zonas = self.almacen.cargar_zonas(camara.id) if camara else None
+        carpeta = self.almacen.carpeta_evidencias(camara.id if camara else "prueba")
+        self._registrar("Mandando aviso de prueba"
+                        + (f" con una foto de «{camara.nombre}»…" if camara else "…"))
+
+        def trabajo():
+            imagen = capturar_una_imagen(url, camara.transporte) if camara else None
+            if imagen is not None:
+                if zonas:
+                    dibujar_zonas(imagen, zonas)
+            else:
+                imagen = imagen_de_prueba()
+            ruta = guardar_evidencia(imagen, carpeta, "prueba")
+            leyenda = armar_leyenda("Aviso de prueba de Vigilancia.", camara.nombre if camara else "")
+            return aviso.enviar(leyenda, ruta)
+
         en_segundo_plano(
-            self, lambda: aviso.enviar("🐱 Aviso de prueba de Vigilancia."),
-            lambda ok, _error: self._registrar("Aviso enviado: mirá el celular." if ok
-                                               else "No se pudo mandar el aviso (revisar token y chat ID)."))
+            self, trabajo,
+            lambda ok, error: self._registrar(
+                "Aviso enviado: mirá el celular." if ok else
+                f"No se pudo mandar el aviso{f' ({type(error).__name__})' if error else ''}: "
+                "revisar token y chat ID."))
 
     def _cerrar(self) -> None:
         activas = [p for p in self.vigilancias.values() if p.activo]
