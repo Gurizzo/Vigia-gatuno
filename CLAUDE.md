@@ -12,6 +12,9 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - Captura con detecciones: `.venv\Scripts\python -m vigilancia --camara ID --captura`
 - Vigilar: `.venv\Scripts\python -m vigilancia --camara ID [--mostrar] [--video archivo]`
 - Aviso de prueba: `.venv\Scripts\python -m vigilancia --probar-aviso`
+- Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo`
+- Regenerar `docs/demo.gif`: `.venv\Scripts\python -m vigilancia.demo --grabar demo.mp4` y después
+  `ffmpeg -i demo.mp4 -vf "fps=5,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer" docs/demo.gif`
 
 ## Estructura
 - `vigilancia/geometria.py`: punto en polígono, lado de la línea, cruce de segmentos (puro).
@@ -24,6 +27,7 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - `vigilancia/secretos.py`: claves y token en el Administrador de credenciales (keyring) y `enmascarar()`.
 - `vigilancia/descubrimiento.py`: búsqueda de cámaras (WS-Discovery multicast, escaneo de la /24 propia, ONVIF directo) y `obtener_url_stream()` (GetProfiles/GetStreamUri con WS-Security digest).
 - `vigilancia/interfaz.py`: ventana Tkinter; lanza `vigilancia` y `vigilancia.zonas` como procesos hijos.
+- `vigilancia/demo.py`: escena inventada (OpenCV) + foto CC0 en `vigilancia/recursos/`, mismo detector y seguimiento; para el portfolio y para probar sin cámara.
 - `Vigilancia.bat`: prepara el entorno la primera vez y abre la ventana.
 
 ## Decisiones
@@ -67,6 +71,11 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
   `capturas/`, `evidencias/`, `zonas/` y `.env` por si se copian al repo. Para el README usar sólo
   imágenes inventadas.
 
+## Publicación
+- Historial revisado el 10/12/2026: sin token, IPs reales, número de serie ni imágenes de la
+  cámara. Lo único personal es el email de autor de los commits (Gmail), igual que en Portfolio.
+- `docs/demo.gif` es 100 % inventado (revisados todos los cuadros).
+
 ## Pendientes
-- Decidir si se crea el repo en GitHub (público o privado).
+- Crear el repo en GitHub (nombre y visibilidad los decide el usuario) y un Release con el `.zip`.
 - Si hay falsos avisos de noche, evaluar subir `confianza_minima` o usar el flujo principal.

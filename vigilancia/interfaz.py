@@ -360,6 +360,7 @@ class VentanaPrincipal(tk.Tk):
         self.ver_en_vivo = tk.BooleanVar(value=True)
         ttk.Checkbutton(fila2, text="Ver la imagen en vivo", variable=self.ver_en_vivo).pack(side="left")
         ttk.Button(fila2, text="Abrir evidencias", command=self._abrir_evidencias).pack(side="right")
+        ttk.Button(fila2, text="Modo demo", command=self._demo).pack(side="right", padx=4)
 
         # --- Telegram ---
         tele = ttk.LabelFrame(marco, text="Aviso por Telegram", padding=8)
@@ -526,6 +527,11 @@ class VentanaPrincipal(tk.Tk):
             self._detener_camara(camara.id)
             self._registrar(f"Vigilancia de «{camara.nombre}» detenida.")
             self.after(500, self._refrescar_lista)
+
+    def _demo(self) -> None:
+        """Demo con una escena inventada: no usa la cámara ni manda nada a Telegram."""
+        self._registrar("Abriendo el modo demo (escena inventada, sin cámara).")
+        ProcesoMotor(["-m", "vigilancia.demo"], self.salida, "demo")
 
     def _abrir_evidencias(self) -> None:
         carpeta = self.almacen.carpeta / "evidencias"

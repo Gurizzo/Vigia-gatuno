@@ -10,6 +10,24 @@ del patio**: cuando cruza la línea del portón hacia afuera o cuando hace un ra
 - Guarda una **foto de evidencia** de cada aviso.
 - Costo: **$0**. Todo es gratuito y de código abierto.
 
+## Demo
+
+![Demo de Vigilancia: el gato cruza el portón y salta la alerta](docs/demo.gif)
+
+*Escena inventada (dibujada con OpenCV) y foto de gato CC0: la demo no muestra ninguna cámara real.*
+
+**Descarga:** el `.zip` del [último Release](../../releases/latest). Descomprimirlo y hacer doble
+clic en `Vigilancia.bat` (requiere [Python 3.11](https://www.python.org/downloads/) o más nuevo).
+
+**Probarla sin cámara:** en la ventana, botón **Modo demo**, o desde la terminal:
+
+```powershell
+.venv\Scripts\python -m vigilancia.demo
+```
+
+El modo demo usa el mismo detector y la misma lógica que con una cámara real, sobre una escena
+inventada en la que el gato cruza el portón. No usa la cámara ni manda nada a Telegram.
+
 ## Cómo funciona
 
 1. Lee el video de la cámara por RTSP.
@@ -127,5 +145,8 @@ hacia tu propio chat de Telegram.
 - [OpenCV](https://opencv.org/): Apache-2.0.
 - Modelo [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) del
   [OpenCV Model Zoo](https://github.com/opencv/opencv_zoo): Apache-2.0.
+- Foto del gato de la demo (`vigilancia/recursos/gato_cc0.png`): "Chelsea", de Stefan van der
+  Walt, **CC0** (sin restricciones), tomada de los datos de ejemplo de
+  [scikit-image](https://github.com/scikit-image/scikit-image).
 - NumPy (BSD), PyYAML (MIT), python-dotenv (BSD), requests (Apache-2.0), tzdata (Apache-2.0),
   keyring (MIT). Tkinter viene con Python.
