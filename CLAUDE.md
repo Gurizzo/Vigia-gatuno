@@ -35,11 +35,14 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - **Descubrimiento sin dependencias extra**: SOAP ONVIF armado a mano con `requests` (en vez
   de `onvif-zeep`/`WSDiscovery`, que suman muchas librerías). En la red real el multicast no
   llega a todas las cámaras por Wi-Fi, por eso el escaneo de puertos + consulta ONVIF directa.
-  Nunca se prueban contraseñas; se elige el perfil de video más liviano.
+  Nunca se prueban contraseñas.
 - **Detector YOLOX (Apache-2.0)** y no Ultralytics (AGPL), para no atar la licencia del repo.
   Corre en el procesador (~60 ms por imagen); la PC no tiene placa NVIDIA.
 - Las coordenadas de las zonas son **normalizadas (0-1)**, así sirven para cualquier resolución.
-- Se usa el **flujo secundario** (`stream=1`) por defecto: alcanza para detectar y es liviano.
+- Se usa el **flujo principal** (`stream=0`, 2304×1296 en la XM533) por defecto. Probado en la
+  cámara real de noche: con el secundario (800×448) el gato daba 32 % de confianza (por debajo
+  del umbral 0,35); con el principal, 77-79 %. Leerlo cuesta ~11 % de un núcleo. Por ONVIF se
+  elige el perfil más grande de hasta 2560 de ancho.
 - Se sigue el **punto de apoyo** (centro de abajo del recuadro), no el centro.
 - Para evitar falsos avisos: 2 detecciones seguidas para confirmar posición, la ausencia se
   "arma" sólo después de confirmar al gato en el patio, y hay una espera entre avisos.

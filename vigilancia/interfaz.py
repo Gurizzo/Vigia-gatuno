@@ -23,7 +23,7 @@ import cv2
 from .alertas import AvisoTelegram
 from .camara import capturar_una_imagen
 from .descubrimiento import CamaraEncontrada, ErrorOnvif, buscar_camaras, obtener_url_stream
-from .configuracion import (RAIZ, RUTA_XMEYE_SECUNDARIO, RUTAS_PREDEFINIDAS, Almacen, Camara,
+from .configuracion import (RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen, Camara,
                             validar_camara)
 
 SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -140,7 +140,7 @@ class DialogoCamara(tk.Toplevel):
                       foreground="gray").grid(row=5, column=1, sticky="w")
 
         ttk.Label(marco, text="Tipo de cámara").grid(row=6, column=0, sticky="w", pady=3)
-        ruta_actual = c.ruta if c else RUTA_XMEYE_SECUNDARIO
+        ruta_actual = c.ruta if c else RUTA_XMEYE_PRINCIPAL
         if s and s.onvif and 34567 not in s.puertos:
             ruta_actual = "/"  # se completa con «Detectar ruta (ONVIF)»
         tipo_actual = next((k for k, v in RUTAS_PREDEFINIDAS.items() if v == ruta_actual), "Otra")

@@ -48,7 +48,8 @@ Como un VMS, **Buscar cámaras…** hace dos cosas:
 
 La búsqueda **nunca prueba contraseñas**: sólo pide datos públicos (marca y modelo). La ruta del
 video se pide por ONVIF (`GetProfiles` + `GetStreamUri`) recién cuando cargás usuario y
-contraseña, y se elige el perfil más liviano.
+contraseña, y se elige el perfil de mayor calidad de hasta 2560 de ancho (de noche detecta
+mucho mejor que el liviano).
 
 > En Windows, la primera vez el Firewall puede preguntar si Python puede usar la red: hay que
 > permitirlo en **redes privadas** para que lleguen las respuestas del multicast. Si no, igual

@@ -28,9 +28,11 @@ ID_CAMARA_ENV = "env"
 
 RUTA_XMEYE_SECUNDARIO = "/user={usuario}&password={clave}&channel=1&stream=1.sdp?real_stream"
 RUTA_XMEYE_PRINCIPAL = "/user={usuario}&password={clave}&channel=1&stream=0.sdp?real_stream"
+# Se prefiere la alta calidad: con el flujo liviano (800×448), de noche el gato no llega al
+# umbral de confianza; con el principal se detecta bien y el procesador casi no lo nota.
 RUTAS_PREDEFINIDAS = {
-    "XMEye / XiongMai (liviano)": RUTA_XMEYE_SECUNDARIO,
     "XMEye / XiongMai (alta calidad)": RUTA_XMEYE_PRINCIPAL,
+    "XMEye / XiongMai (liviano)": RUTA_XMEYE_SECUNDARIO,
     "Hikvision": "/Streaming/Channels/102",
     "Dahua / Imou": "/cam/realmonitor?channel=1&subtype=1",
     "Genérica (usuario y clave en la URL)": "/",
@@ -79,7 +81,7 @@ class Camara:
     ip: str
     puerto: int = 554
     usuario: str = ""
-    ruta: str = RUTA_XMEYE_SECUNDARIO
+    ruta: str = RUTA_XMEYE_PRINCIPAL
     transporte: str = "tcp"
     origen: str = field(default="app", compare=False)  # "app" o "env"
 
@@ -182,7 +184,7 @@ class Almacen:
         return Camara(id=ID_CAMARA_ENV, nombre="Cámara del .env", ip=os.environ["CAMARA_IP"].strip(),
                       puerto=int(os.environ.get("CAMARA_PUERTO", "554") or 554),
                       usuario=os.environ.get("CAMARA_USUARIO", "").strip(),
-                      ruta=os.environ.get("CAMARA_RUTA", "").strip() or RUTA_XMEYE_SECUNDARIO,
+                      ruta=os.environ.get("CAMARA_RUTA", "").strip() or RUTA_XMEYE_PRINCIPAL,
                       origen="env")
 
     def listar(self) -> list[Camara]:

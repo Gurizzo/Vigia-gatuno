@@ -33,6 +33,8 @@ PERFILES = """<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
 <tt:Height>2160</tt:Height></tt:Resolution></tt:VideoEncoderConfiguration></trt:Profiles>
 <trt:Profiles token="001"><tt:VideoEncoderConfiguration><tt:Resolution><tt:Width>640</tt:Width>
 <tt:Height>360</tt:Height></tt:Resolution></tt:VideoEncoderConfiguration></trt:Profiles>
+<trt:Profiles token="002"><tt:VideoEncoderConfiguration><tt:Resolution><tt:Width>2304</tt:Width>
+<tt:Height>1296</tt:Height></tt:Resolution></tt:VideoEncoderConfiguration></trt:Profiles>
 </trt:GetProfilesResponse></s:Body></s:Envelope>"""
 
 URI_XMEYE = """<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
@@ -118,14 +120,14 @@ def test_uri_a_ruta_generica():
         (8554, "/Streaming/Channels/102?transportmode=unicast")
 
 
-def test_obtener_url_stream_elige_el_perfil_liviano(camara_simulada):
+def test_obtener_url_stream_elige_el_mayor_perfil_hasta_2k(camara_simulada):
     puerto, ruta, resolucion = d.obtener_url_stream(
         "http://10.0.0.5:8899/onvif/device_service", "admin", "secreta")
     assert (puerto, ruta, resolucion) == (554, "/user={usuario}&password={clave}&channel=1&stream=1.sdp?",
-                                          "640×360")
+                                          "2304×1296")
     url_uri, cuerpo_uri = camara_simulada[-1]
     assert url_uri.endswith("/onvif/media_service")
-    assert "<trt:ProfileToken>001</trt:ProfileToken>" in cuerpo_uri
+    assert "<trt:ProfileToken>002</trt:ProfileToken>" in cuerpo_uri  # no el 4K ni el chico
     assert all("secreta" not in cuerpo for _url, cuerpo in camara_simulada)
 
 

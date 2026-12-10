@@ -31,6 +31,7 @@ import requests
 
 DIRECCION_MULTICAST = ("239.255.255.250", 3702)
 PUERTOS_CAMARA = (554, 80, 8000, 8080, 8899, 34567, 37777)
+ANCHO_MAXIMO = 2560
 PISTAS_POR_PUERTO = {34567: "XMEye / XiongMai", 37777: "Dahua", 8000: "Hikvision"}
 
 
@@ -333,7 +334,10 @@ def uri_a_ruta(uri: str) -> tuple[int, str]:
 
 
 def obtener_url_stream(xaddr: str, usuario: str, clave: str) -> tuple[int, str, str]:
-    """Pide la URL del video por ONVIF. Devuelve (puerto, ruta, resolución) del perfil más liviano."""
+    """Pide la URL del video por ONVIF. Devuelve (puerto, ruta, resolución).
+
+    Elige el perfil más grande de hasta 2560 de ancho (la alta resolución mejora mucho la
+    detección de noche); si todos son más grandes, el más chico."""
     try:
         media = parsear_media_xaddr(llamar_onvif(
             xaddr, "<tds:GetCapabilities><tds:Category>Media</tds:Category></tds:GetCapabilities>",
@@ -344,7 +348,13 @@ def obtener_url_stream(xaddr: str, usuario: str, clave: str) -> tuple[int, str, 
     if not perfiles:
         raise ErrorOnvif("La cámara no informó perfiles de video.")
     con_tamanio = [p for p in perfiles if p[1] * p[2] > 0]
-    token, ancho, alto = min(con_tamanio, key=lambda p: p[1] * p[2]) if con_tamanio else perfiles[0]
+    hasta_2k = [p for p in con_tamanio if p[1] <= ANCHO_MAXIMO]
+    if hasta_2k:
+        token, ancho, alto = max(hasta_2k, key=lambda p: p[1] * p[2])
+    elif con_tamanio:
+        token, ancho, alto = min(con_tamanio, key=lambda p: p[1] * p[2])
+    else:
+        token, ancho, alto = perfiles[0]
     cuerpo = (f"<trt:GetStreamUri><trt:StreamSetup><tt:Stream>RTP-Unicast</tt:Stream>"
               f"<tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></trt:StreamSetup>"
               f"<trt:ProfileToken>{_escapar(token)}</trt:ProfileToken></trt:GetStreamUri>")
