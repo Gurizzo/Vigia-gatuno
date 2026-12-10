@@ -1,6 +1,102 @@
-# Vigía gatuno 🐱
+# Vigilancia 🐱
 
-App de escritorio para Windows, en Python, que mira una cámara IP de la red local y avisa por
-Telegram cuando el gato sale del patio.
+App en Python que mira una cámara IP de la red local y **avisa al celular cuando el gato sale
+del patio**: cuando cruza la línea del portón hacia afuera o cuando hace un rato que no se lo ve.
 
-El código llega en el primer PR.
+- Detección **local**, sin nube: YOLOX con OpenCV, en el procesador (no necesita placa de video).
+- Aviso gratis por **Telegram** (con foto) y notificación de Windows.
+- Guarda una **foto de evidencia** de cada aviso.
+- Costo: **$0**. Todo es gratuito y de código abierto.
+
+## Cómo funciona
+
+1. Lee el video de la cámara por RTSP.
+2. Analiza unas 3 imágenes por segundo y busca gatos (clase `cat` de COCO).
+3. Sigue el punto donde apoya el gato (el centro de abajo de su recuadro) contra dos zonas que
+   dibujás una vez: el **patio** (un polígono) y la **línea del portón**.
+4. Avisa si:
+   - **cruza el portón** de adentro hacia afuera (lo confirma con 2 detecciones seguidas), o
+   - estaba en el patio y **no se lo ve durante N segundos** (60 por defecto).
+   - Opcional: avisa también cuando **vuelve**.
+
+## Instalación y uso (sin terminal)
+
+Requiere Windows con [Python 3.11](https://www.python.org/downloads/) o más nuevo.
+
+1. Doble clic en **`Vigilancia.bat`**. La primera vez prepara todo (instala las librerías y baja
+   el modelo de ~35 MB); después abre la ventana directo.
+2. **Agregar…** una cámara: nombre, IP, puerto, usuario, contraseña y tipo de cámara.
+   **Probar conexión** muestra una imagen si conecta. Se pueden cargar varias cámaras.
+3. **Dibujar zonas**: se abre una imagen de la cámara. Clics en los vértices del **patio** y
+   Enter; dos clics para la **línea del portón**; un clic del lado de **afuera**; Enter guarda.
+   `Z` deshace y `Esc` sale. Cada cámara tiene sus propias zonas.
+4. Cargar el **bot de Telegram** (token y chat ID) y tocar **Probar aviso**.
+5. **▶ Vigilar**. Con "Ver la imagen en vivo" se abre una ventana con las detecciones.
+   **Abrir evidencias** muestra las fotos de cada aviso.
+
+### Crear el bot de Telegram (gratis, 2 minutos)
+
+1. En Telegram, hablarle a **@BotFather** → `/newbot` → elegir nombre. Te da el **token**.
+2. Mandarle cualquier mensaje a tu bot nuevo.
+3. Abrir en el navegador `https://api.telegram.org/bot<TOKEN>/getUpdates` y copiar el número de
+   `"chat":{"id": ...}`: es el **chat ID**.
+
+### Dónde se guarda cada cosa
+
+| Qué | Dónde |
+|---|---|
+| Contraseñas de las cámaras y token de Telegram | Administrador de credenciales de Windows (servicio `Vigilancia`), con `keyring` |
+| Cámaras (sin contraseña), zonas, chat ID | `%APPDATA%\Vigilancia\` |
+| Fotos de evidencia y capturas | `%APPDATA%\Vigilancia\evidencias\` y `capturas\` |
+| Parámetros (tiempo de ausencia, confianza…) | `config.yaml` del repo |
+
+Nada de eso queda en la carpeta del repo. La contraseña nunca se muestra: en la ventana y en
+los registros la URL aparece como `password=***`.
+
+### Opción avanzada: archivo `.env`
+
+Si preferís un archivo, copiá `.env.example` como `.env` y completalo: la cámara aparece en la
+ventana como "Cámara del .env". Ojo: ahí la contraseña queda en texto plano (el `.env` está
+ignorado por git).
+
+### Desde la terminal
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m vigilancia.interfaz                 # la ventana
+.venv\Scripts\python -m vigilancia.zonas --camara ID        # dibujar zonas
+.venv\Scripts\python -m vigilancia --camara ID --captura    # imagen con detecciones
+.venv\Scripts\python -m vigilancia --camara ID --mostrar    # vigilar
+.venv\Scripts\python -m vigilancia --probar-aviso
+```
+
+## Cámaras compatibles
+
+Probada con una cámara **XiongMai (XMEye)**. En "Tipo de cámara" hay rutas listas para XMEye,
+Hikvision y Dahua/Imou; para otra marca se elige "Otra" y se escribe la ruta del video. Si la
+ruta tiene `{usuario}` y `{clave}` se reemplazan ahí; si no, van en la URL
+(`rtsp://usuario:clave@ip:puerto/ruta`).
+
+## Pruebas
+
+```powershell
+.venv\Scripts\python -m pytest
+```
+
+Prueban la lógica de cruce y ausencia con recorridos de gato inventados, y la configuración de
+cámaras con un llavero en memoria: no usan la cámara ni credenciales reales.
+
+## Privacidad
+
+Las imágenes de la cámara, las zonas y las cámaras se guardan en `%APPDATA%\Vigilancia`, fuera
+del repo; las contraseñas, en el Administrador de credenciales. Las fotos sólo salen de la PC
+hacia tu propio chat de Telegram.
+
+## Licencias de terceros
+
+- [OpenCV](https://opencv.org/): Apache-2.0.
+- Modelo [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) del
+  [OpenCV Model Zoo](https://github.com/opencv/opencv_zoo): Apache-2.0.
+- NumPy (BSD), PyYAML (MIT), python-dotenv (BSD), requests (Apache-2.0), tzdata (Apache-2.0),
+  keyring (MIT). Tkinter viene con Python.
