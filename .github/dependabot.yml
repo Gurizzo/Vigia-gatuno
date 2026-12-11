@@ -8,6 +8,11 @@ updates:
       day: monday
       timezone: America/Montevideo
     open-pull-requests-limit: 5
+    ignore:
+      # numpy 2.5 en adelante exige Python 3.12 y la app (CI, venv y ejecutable) usa 3.11:
+      # pip no la encuentra y el CI falla. Sacar esta regla al pasar a Python 3.12.
+      - dependency-name: numpy
+        versions: [">=2.5"]
 
   - package-ecosystem: github-actions
     directory: /

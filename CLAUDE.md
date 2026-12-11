@@ -143,5 +143,8 @@ afuera o deja de verse en el patio.
 - `tests/test_privacidad.py` también falla si un PNG del repo tiene trozos de metadatos
   (EXIF, iTXt, iCCP…). Chelsea se volvió a guardar sin ellos (mismos píxeles).
 
+- **numpy fijado en 2.4.x**: numpy 2.5 exige Python 3.12 y la app usa 3.11 (PR #5 de Dependabot
+  falló al instalar). `dependabot.yml` ignora `numpy >=2.5`; al pasar a Python 3.12, sacar esa regla.
+
 ## Pendientes
 - Si hay falsos avisos de noche, evaluar subir `confianza_minima` o usar el flujo principal.
