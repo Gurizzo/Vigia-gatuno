@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import subprocess
+import time
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -41,6 +42,26 @@ def imagen_de_prueba() -> np.ndarray:
     cv2.putText(imagen, "Vigilancia", (40, 150), cv2.FONT_HERSHEY_SIMPLEX, 2, (255, 255, 255), 4)
     cv2.putText(imagen, "aviso de prueba", (40, 230), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 210, 255), 3)
     return imagen
+
+
+def borrar_evidencias_viejas(carpeta: str | Path, dias: float, ahora: float | None = None) -> int:
+    """Borra las fotos .jpg de evidencia de más de `dias` días (en las carpetas de cada cámara).
+
+    dias <= 0 no borra nada. Devuelve cuántas borró. Sólo toca archivos .jpg dentro de `carpeta`.
+    """
+    carpeta = Path(carpeta)
+    if dias <= 0 or not carpeta.is_dir():
+        return 0
+    limite = (ahora if ahora is not None else time.time()) - dias * 86400
+    borradas = 0
+    for foto in carpeta.rglob("*.jpg"):
+        try:
+            if foto.is_file() and foto.stat().st_mtime < limite:
+                foto.unlink()
+                borradas += 1
+        except OSError:
+            pass  # abierta en otro programa: se intenta la próxima vez
+    return borradas
 
 
 def guardar_evidencia(imagen: np.ndarray, carpeta: str | Path, tipo: str) -> Path:

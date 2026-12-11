@@ -183,8 +183,10 @@ def test_interpretar_comando(texto, orden):
     assert interpretar_comando(texto) == orden
 
 
-def actualizacion(numero, chat, texto, fecha=2000):
-    return {"update_id": numero, "message": {"chat": {"id": chat}, "date": fecha, "text": texto}}
+def actualizacion(numero, chat, texto, fecha=2000, autor=None):
+    """Mensaje de Telegram; en un chat privado, quien escribe tiene el mismo id que el chat."""
+    return {"update_id": numero, "message": {"chat": {"id": chat}, "from": {"id": autor or chat},
+                                             "date": fecha, "text": texto}}
 
 
 def test_solo_obedece_al_chat_configurado():
@@ -193,6 +195,20 @@ def test_solo_obedece_al_chat_configurado():
                         actualizacion(12, 42, "hola")]}
     ordenes, proximo = comandos_del_chat(datos, "42", desde=1000)
     assert ordenes == [APAGAR] and proximo == 13
+
+
+def test_en_un_grupo_no_obedece_a_nadie():
+    """Si el chat configurado es un grupo (id negativo), cualquier integrante podría escribir:
+    sólo se acepta cuando quien escribe es el chat configurado, o sea un chat privado."""
+    datos = {"result": [actualizacion(1, -100, "/casasola off", autor=42),
+                        actualizacion(2, -100, "/casasola off", autor=7)]}
+    assert comandos_del_chat(datos, "-100", desde=0) == ([], 3)
+
+
+def test_mensaje_sin_autor_no_vale():
+    datos = {"result": [{"update_id": 1, "message": {"chat": {"id": 42}, "date": 2000,
+                                                     "text": "/casasola on"}}]}
+    assert comandos_del_chat(datos, "42", desde=0) == ([], 2)
 
 
 def test_sin_chat_configurado_no_obedece_a_nadie():
@@ -365,7 +381,7 @@ def test_motor_sin_detectar_clases_sigue_andando(tmp_path):
 
 
 def test_sin_zona_de_personas_se_usa_la_del_patio(tmp_path):
-    """Con la cámara real se vio la vereda: un peatón no tiene que disparar el aviso."""
+    """Si la cámara ve la vereda, un peatón no tiene que disparar el aviso."""
     motor, detector, avisos, _, avanzar = armar_motor(tmp_path, ACTIVO, personas=[])
     detector.personas = [persona(0.5, 0.3)]      # en la vereda
     avanzar(5)
@@ -380,3 +396,23 @@ def test_toda_la_imagen_se_elige_a_proposito(tmp_path):
     detector.personas = [persona(0.5, 0.3)]
     avanzar(3)
     assert [tipo for _, tipo, _ in avisos] == [PERSONA]
+
+
+# --- borrado de fotos viejas -------------------------------------------------------------------
+def test_borra_solo_las_fotos_de_evidencia_viejas(tmp_path):
+    import os
+    from vigilancia.alertas import borrar_evidencias_viejas
+    ahora = 10_000_000.0
+    vieja, nueva, otra = (tmp_path / "patio" / "vieja.jpg", tmp_path / "patio" / "nueva.jpg",
+                          tmp_path / "patio" / "notas.txt")
+    vieja.parent.mkdir()
+    for archivo in (vieja, nueva, otra):
+        archivo.write_bytes(b"x")
+    os.utime(vieja, (ahora - 31 * 86400,) * 2)
+    os.utime(otra, (ahora - 99 * 86400,) * 2)
+    os.utime(nueva, (ahora - 29 * 86400,) * 2)
+    assert borrar_evidencias_viejas(tmp_path, 0, ahora) == 0      # 0 = no borra nunca
+    assert vieja.exists()
+    assert borrar_evidencias_viejas(tmp_path, 30, ahora) == 1
+    assert not vieja.exists() and nueva.exists() and otra.exists()
+    assert borrar_evidencias_viejas(tmp_path / "no-existe", 30, ahora) == 0

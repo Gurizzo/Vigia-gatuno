@@ -23,6 +23,9 @@ alertas:
   telegram: true
   windows: true
   minutos_camara_caida: 5   # avisar (una sola vez) si una cámara queda sin imagen este tiempo
+  # Días que se guardan las fotos de evidencia (%APPDATA%\Vigilancia\evidencias). 0 = no se
+  # borran nunca. Se recomienda 30: guardar imágenes de personas sólo lo necesario (Ley 18.331).
+  dias_evidencias: 0
   # Escuchar /casasola on|off en Telegram (sólo desde el chat configurado) para prender o
   # apagar el modo casa sola a distancia. false = sólo desde la ventana.
   comandos_telegram: true

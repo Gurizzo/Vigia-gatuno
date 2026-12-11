@@ -158,19 +158,20 @@ afuera o deja de verse en el patio.
   falló al instalar). `dependabot.yml` ignora `numpy >=2.5`; al pasar a Python 3.12, sacar esa regla.
 
 - **Modo casa sola** (aviso de personas): clase COCO 0 en la misma pasada del modelo que el gato
-  (`detectar_clases`); medido con la cámara real, 1,16 núcleos con y sin el modo. Sólo se buscan
+  (`detectar_clases`); medido con una cámara real, 1,16 núcleos con y sin el modo. Sólo se buscan
   personas con el interruptor prendido. El motor relee `ajustes.yaml` cuando cambia (1 vez por
   segundo como mucho), así la ventana y `/casasola` lo prenden sin reiniciar. **Sin zona de
-  personas se usa la del patio**, no la imagen entera: la XM533 ve la vereda y en 6 h de cuadros
-  reales la única detección fueron dos peatones (55-67 %). `N` en la herramienta = toda la imagen.
-  Cuenta el punto de apoyo (pies). El comando sólo vale desde el chat configurado y para mensajes
-  posteriores al arranque; mientras vigila, el motor consume los mensajes del bot, por eso
+  personas se usa la del patio**, no la imagen entera: si la cámara ve la vía pública, cada
+  peatón dispararía un aviso. `N` en la herramienta = toda la imagen. Cuenta el punto de apoyo
+  (pies). El comando sólo vale si el chat **y** quien escribe (`from.id`) son el chat configurado
+  (un chat privado: en un grupo no lo acepta de nadie) y para mensajes posteriores al arranque; mientras vigila, el motor consume los mensajes del bot, por eso
   «Detectar chat ID» puede no encontrar nada (la ventana lo avisa).
 - **Las detecciones son `float` de Python** (`detector._filtrar` y `estado.normalizar`): con
   `numpy.float32` el JSON de estado fallaba y el motor se caía la primera vez que veía algo
   (encontrado al probar el modo casa sola con la cámara real el 11/12/2026).
 
 ## Pendientes
-- Modo casa sola: medir de noche con una persona real en el patio (de día sólo se vieron
-  peatones en la vereda).
+- Modo casa sola: medir de día y de noche con una persona real en el patio.
+- `alertas.dias_evidencias` (0 = no borrar) borra las fotos de evidencia viejas al arrancar y cada
+  hora (`borrar_evidencias_viejas`); el README recomienda 30 días, el cartel y la Ley 18.331.
 - Si hay falsos avisos de noche, evaluar subir `confianza_minima` o usar el flujo principal.

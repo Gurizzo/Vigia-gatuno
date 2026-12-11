@@ -32,8 +32,8 @@ class Zonas:
 
     @property
     def zona_personas(self) -> list[Punto]:
-        """La zona del modo casa sola; si no se dibujó, el patio. Con la cámara real se vio que
-        la imagen entera incluye la vereda: cada peatón habría disparado un aviso."""
+        """La zona del modo casa sola; si no se dibujó, el patio. Si la cámara ve la vía
+        pública, con la imagen entera cada peatón dispararía un aviso."""
         return self.personas or self.patio
 
     def clasificar(self, punto: Punto) -> str | None:

@@ -180,8 +180,9 @@ la persona recuadrada y el texto `🚨 Persona en el patio (cámara X) dd/mm/aaa
 
 - **Apagado por defecto.** Se prende y se apaga en la ventana, y la vigilancia lo toma en el
   momento, sin reiniciar. También desde Telegram: `/casasola on`, `/casasola off` y
-  `/casasola` (estado). **Sólo obedece al chat configurado**: los mensajes de cualquier otro
-  chat se ignoran sin contestar. Para apagar esa opción: `comandos_telegram: false` en
+  `/casasola` (estado). **Sólo obedece a tu chat privado con el bot**: tiene que coincidir el
+  chat configurado y quien escribe, así que en un grupo nadie puede cambiarlo; los demás
+  mensajes se ignoran sin contestar. Para apagar esa opción: `comandos_telegram: false` en
   `config.yaml`.
 - **Zona**: «Dibujar zona de personas» (o `python -m vigilancia.zonas --camara ID --personas`).
   Si no se dibuja, se usa la zona del **patio**; `N` en la herramienta elige toda la imagen.
@@ -190,13 +191,20 @@ la persona recuadrada y el texto `🚨 Persona en el patio (cámara X) dd/mm/aaa
   defecto, ~1 s) con una confianza mínima (50 %), y entre dos avisos de la misma cámara pasan
   unos minutos (10). Las tres cosas se ajustan en la ventana.
 - **Sin costo extra de procesador**: el mismo detector da gatos y personas en una sola pasada.
-- Medido con la cámara real (XM533, de día): en 20 imágenes del patio a lo largo de 6 horas
-  hubo una sola detección de persona, dos peatones reales en la vereda (55 y 67 %), fuera de la
-  zona del patio. Por eso la zona predeterminada es el patio y no la imagen entera.
+- Si la cámara llega a ver la vereda o la calle, dibujá la zona del patio (o dejá la
+  predeterminada) para no recibir avisos por peatones.
 
 > **Apuntá las cámaras sólo a tu terreno**, no a la vía pública ni a las casas vecinas: filmar a
-> otras personas está alcanzado por la Ley 18.331 de protección de datos personales. Las fotos
-> quedan sólo en tu PC (`%APPDATA%\Vigilancia\evidencias`) y en tu chat de Telegram.
+> otras personas está alcanzado por la Ley 18.331 de protección de datos personales.
+>
+> - **Dónde quedan las fotos:** en tu PC (`%APPDATA%\Vigilancia\evidencias`) y en tu chat de
+>   Telegram, que es un servicio de terceros: también ahí conviene borrarlas cuando ya no hagan
+>   falta.
+> - **Cuánto guardarlas:** sólo lo necesario. Se recomienda no más de 30 días: con
+>   `dias_evidencias: 30` en `config.yaml` (sección `alertas`) la vigilancia borra sola las fotos
+>   más viejas al arrancar y una vez por hora. Por defecto (`0`) no borra nada; a mano, «Abrir
+>   evidencias» en la ventana y borrar las carpetas o fotos.
+> - **Cartel:** poné un cartel visible de «Zona videovigilada» en la entrada.
 
 ### Crear el bot de Telegram (gratis, 2 minutos)
 

@@ -114,8 +114,10 @@ def interpretar_comando(texto: str) -> str | None:
 def comandos_del_chat(datos: dict, chat_id: str, desde: float) -> tuple[list[str], int | None]:
     """De la respuesta de getUpdates: (órdenes de /casasola, próximo offset).
 
-    Sólo se aceptan mensajes del chat configurado y posteriores a `desde` (segundos Unix):
-    los de otros chats o viejos se descartan sin contestar.
+    Sólo se aceptan mensajes del chat configurado, escritos por ese mismo usuario (en un chat
+    privado con el bot, el chat y quien escribe tienen el mismo id: así, si el chat configurado
+    es un grupo, nadie puede cambiar el modo) y posteriores a `desde` (segundos Unix). Los demás
+    se descartan sin contestar.
     """
     ordenes, proximo = [], None
     for actualizacion in datos.get("result", []):
@@ -124,7 +126,9 @@ def comandos_del_chat(datos: dict, chat_id: str, desde: float) -> tuple[list[str
             proximo = max(proximo or 0, numero + 1)
         mensaje = actualizacion.get("message") or {}
         chat = (mensaje.get("chat") or {}).get("id")
-        if not chat_id or str(chat) != str(chat_id).strip():
+        autor = (mensaje.get("from") or {}).get("id")
+        configurado = str(chat_id).strip()
+        if not configurado or str(chat) != configurado or str(autor) != configurado:
             continue
         if float(mensaje.get("date") or 0) < desde:
             continue
