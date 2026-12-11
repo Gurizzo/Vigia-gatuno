@@ -24,7 +24,7 @@ from .alertas import AvisoTelegram, armar_leyenda, guardar_evidencia, imagen_de_
 from .camara import capturar_una_imagen
 from .dibujo import dibujar_zonas
 from .descubrimiento import CamaraEncontrada, ErrorOnvif, buscar_camaras, obtener_url_stream
-from .configuracion import (RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen, Camara,
+from .configuracion import (CONGELADO, RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen, Camara,
                             validar_camara)
 
 SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -81,6 +81,8 @@ class ProcesoMotor:
 
     def __init__(self, argumentos: list[str], salida: queue.Queue, etiqueta: str) -> None:
         entorno = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+        if CONGELADO and argumentos[:1] == ["-m"]:
+            argumentos = ["--modulo", *argumentos[1:]]  # el ejecutable no entiende "-m"
         self.proceso = subprocess.Popen(
             [sys.executable, *argumentos], cwd=RAIZ, env=entorno, text=True,
             encoding="utf-8", errors="replace", stdout=subprocess.PIPE,
@@ -361,7 +363,7 @@ class VentanaPrincipal(tk.Tk):
         ttk.Button(fila2, text="Ver en vivo", command=self._ver_en_vivo).pack(side="left", padx=(8, 0))
         ttk.Button(fila2, text="Ver todas", command=self._ver_todas).pack(side="left", padx=4)
         ttk.Button(fila2, text="Abrir evidencias", command=self._abrir_evidencias).pack(side="right")
-        ttk.Button(fila2, text="Modo demo", command=self._demo).pack(side="right", padx=4)
+        ttk.Button(fila2, text="Probar con cámara simulada", command=self._demo).pack(side="right", padx=4)
 
         # --- Telegram ---
         tele = ttk.LabelFrame(marco, text="Aviso por Telegram", padding=8)

@@ -37,6 +37,10 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - `vigilancia/interfaz.py`: ventana Tkinter; lanza `vigilancia`, `vigilancia.visor` y `vigilancia.zonas` como procesos hijos.
 - `vigilancia/demo.py`: escena inventada (OpenCV) + foto CC0 en `vigilancia/recursos/`, mismo detector y seguimiento; para el portfolio y para probar sin cámara.
 - `Vigilancia.bat`: prepara el entorno la primera vez y abre la ventana.
+- `lanzador.py`: entrada del ejecutable; sin argumentos abre la ventana y con
+  `--modulo X` corre un módulo de la lista permitida (motor, visor, zonas, demo).
+- `empaquetado/`: `VigiaGatuno.spec` (PyInstaller, onedir, sin consola), `armar_release.py`
+  (arma el zip con `.bat` de demo, LEEME y licencias) y `requirements.txt` (PyInstaller fijado).
 
 ## Decisiones
 - **Ventana en Tkinter**: viene con Python y no abre puertos (una web local sí). Cada cámara
@@ -73,6 +77,15 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
   ventana (con su marco) entre en el área de trabajo de su monitor; si está maximizada, no la
   toca. Probado en los dos monitores del usuario (1920×1080 y 1280×1024, 96 DPI).
 
+- **Release con PyInstaller** (gratis; su excepción de licencia permite distribuir el
+  ejecutable). Modo carpeta (onedir) en vez de un solo .exe: arranca más rápido y no se
+  descomprime en Temp cada vez. Los procesos hijos se lanzan con el mismo ejecutable
+  (`VigiaGatuno.exe --modulo ...`, ver `ProcesoMotor` y `CONGELADO`); como el ejecutable no tiene
+  consola, `lanzador.py` conecta `sys.stdout` a la tubería que pasa la ventana. En el
+  ejecutable, `RAIZ` es la carpeta `_internal` (`sys._MEIPASS`).
+- v1.0.0: zip de ~102 MB (el `cv2.pyd` ocupa 86 MB, FFmpeg 39 MB, el modelo 34 MB). Probado
+  descomprimido en una carpeta limpia, sin Python en el PATH y con una carpeta de datos vacía.
+
 ## Cámara
 - XiongMai (XMEye), placas XM533/XM535 (informan marca "H264"). RTSP en 554 con Digest,
   ONVIF en 8899 (GetDeviceInformation responde sin credenciales), XMEye en 34567.
@@ -99,5 +112,4 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - `docs/demo.gif` es 100 % inventado (revisados todos los cuadros).
 
 ## Pendientes
-- Release con el `.zip` (probar `Vigilancia.bat` desde una carpeta limpia antes de publicarlo).
 - Si hay falsos avisos de noche, evaluar subir `confianza_minima` o usar el flujo principal.

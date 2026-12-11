@@ -1,0 +1,3 @@
+# Sólo para armar el ejecutable del Release (no hace falta para usar la app).
+-r ../requirements.txt
+pyinstaller==6.22.3
