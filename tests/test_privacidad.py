@@ -13,6 +13,7 @@ from vigilancia.configuracion import RAIZ
 
 PERMITIDAS = {
     "docs/demo.gif",                    # generada con python -m vigilancia.demo (escena dibujada)
+    "docs/casa_sola.gif",               # python -m vigilancia.demo --casa-sola (persona dibujada)
     "vigilancia/recursos/gato_cc0.png",  # "Chelsea", CC0, de los datos de ejemplo de scikit-image
     # El gato del autor, recortado (sin fondo ni nada de la casa) y sin metadatos, con su permiso.
     "vigilancia/recursos/gato_autor.png",

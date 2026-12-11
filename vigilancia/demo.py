@@ -3,6 +3,7 @@
 Uso:  python -m vigilancia.demo                    (ventana con 2 cámaras simuladas, en mosaico)
       python -m vigilancia.demo --camaras 1        (una sola cámara)
       python -m vigilancia.demo --grabar demo.mp4  (graba la demo en un video, sin ventana)
+      python -m vigilancia.demo --casa-sola        (modo casa sola: una persona entra al patio)
 
 La escena (patio, muro y portón) se dibuja con OpenCV. El gato de la primera cámara es una foto
 CC0 ("Chelsea", de Stefan van der Walt, incluida en scikit-image); el de la segunda es el gato del
@@ -298,7 +299,14 @@ def main() -> None:
     analizador.add_argument("--grabar", help="grabar la demo en este archivo .mp4 (sin ventana)")
     analizador.add_argument("--camaras", type=int, choices=(1, 2, 3, 4), default=2,
                             help="cuántas cámaras simular (predeterminado: 2)")
+    analizador.add_argument("--casa-sola", action="store_true",
+                            help="demo del modo casa sola (aviso si entra una persona)")
     argumentos = analizador.parse_args()
+    if argumentos.casa_sola:
+        from .demo_casa_sola import correr_demo_casa_sola
+        avisos = correr_demo_casa_sola(mostrar=not argumentos.grabar, grabar=argumentos.grabar)
+        print(f"Fin de la demo. Avisos: {', '.join(f'{t} (segundo {s:g})' for s, t in avisos) or 'ninguno'}.")
+        return
     if argumentos.camaras == 1:
         tipos = correr_demo(argumentos.grabar, mostrar=not argumentos.grabar)
     else:

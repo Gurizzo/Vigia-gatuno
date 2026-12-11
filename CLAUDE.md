@@ -17,7 +17,10 @@ afuera o deja de verse en el patio.
 - Vigilar todas las marcadas: `.venv\Scripts\python -m vigilancia [--mostrar]`; una sola: `--camara ID`; video grabado: `--camara ID --video archivo`
 - Visor en vivo: `.venv\Scripts\python -m vigilancia.visor --camara ID` o `--todas` (mosaico); `--calidad alta` usa el flujo principal.
 - Aviso de prueba: `.venv\Scripts\python -m vigilancia --probar-aviso`
-- Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo` (2 cámaras simuladas; `--camaras 1..4`)
+- Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo` (2 cámaras simuladas; `--camaras 1..4`; `--casa-sola` = aviso de personas)
+- Zona del modo casa sola: `.venv\Scripts\python -m vigilancia.zonas --camara ID --personas`
+- Regenerar `docs/casa_sola.gif`: `.venv\Scripts\python -m vigilancia.demo --casa-sola --grabar casa.mp4` y el mismo
+  `ffmpeg` de abajo con `scale=640:-1`. Revisar todos los cuadros.
 - Regenerar `docs/demo.gif` (mosaico de 2 cámaras, en tiempo real, ~17 s): `.venv\Scripts\python -m vigilancia.demo --grabar demo.mp4` y después
   `ffmpeg -i demo.mp4 -vf "fps=5,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer" docs/demo.gif`.
   Revisar todos los cuadros antes de commitear.
@@ -28,6 +31,14 @@ afuera o deja de verse en el patio.
 - `vigilancia/detector.py`: YOLOX por OpenCV DNN, clase COCO 15 (`cat`).
 - `vigilancia/camara.py`: lectura RTSP en un hilo, con reconexión y espera creciente (`siguiente_espera`), topes de apertura/lectura y 2 hilos de decodificación.
 - `vigilancia/motor.py`: `MotorVarias`, varias cámaras con un solo detector por turnos, caídas (aviso único tras `minutos_camara_caida`, `descontar_pausa` en el seguimiento) y estado por cámara. Sin OpenCV ni Telegram: probado con simulaciones en `tests/test_motor.py`.
+- `vigilancia/personas.py`: modo casa sola. `VigiaPersonas` (por cámara: imágenes seguidas, confianza
+  mínima, zona por los pies, minutos entre avisos), `ParametrosPersonas` (ventana → `ajustes.yaml`,
+  clave `casa_sola`) y el comando `/casasola` (`interpretar_comando`, `comandos_del_chat`). Puro,
+  probado en `tests/test_personas.py`. `MotorVarias(casa_sola=...)` y `cambiar_casa_sola()`.
+- `vigilancia/comandos.py`: `EscuchaComandos`, hilo del motor que lee `getUpdates` (espera larga) y
+  sólo obedece al chat configurado.
+- `vigilancia/demo_casa_sola.py`: demo con una persona dibujada (formas con degradé: planas no las
+  detecta) que pasa por la vereda y entra al patio.
 - `vigilancia/alertas.py`: foto de evidencia, Telegram (`sendPhoto` con leyenda; si falla, `sendMessage`) y notificación de Windows. Probado con Telegram simulado en `tests/test_alertas.py`.
 - `vigilancia/zonas.py`: herramienta para dibujar el patio y el portón.
 - `vigilancia/configuracion.py`: `config.yaml` (parámetros) y `Almacen`: cámaras, zonas y Telegram en `%APPDATA%\Vigilancia` (o `VIGILANCIA_DATOS`), más la cámara opcional del `.env`.
@@ -146,5 +157,20 @@ afuera o deja de verse en el patio.
 - **numpy fijado en 2.4.x**: numpy 2.5 exige Python 3.12 y la app usa 3.11 (PR #5 de Dependabot
   falló al instalar). `dependabot.yml` ignora `numpy >=2.5`; al pasar a Python 3.12, sacar esa regla.
 
+- **Modo casa sola** (aviso de personas): clase COCO 0 en la misma pasada del modelo que el gato
+  (`detectar_clases`); medido con la cámara real, 1,16 núcleos con y sin el modo. Sólo se buscan
+  personas con el interruptor prendido. El motor relee `ajustes.yaml` cuando cambia (1 vez por
+  segundo como mucho), así la ventana y `/casasola` lo prenden sin reiniciar. **Sin zona de
+  personas se usa la del patio**, no la imagen entera: la XM533 ve la vereda y en 6 h de cuadros
+  reales la única detección fueron dos peatones (55-67 %). `N` en la herramienta = toda la imagen.
+  Cuenta el punto de apoyo (pies). El comando sólo vale desde el chat configurado y para mensajes
+  posteriores al arranque; mientras vigila, el motor consume los mensajes del bot, por eso
+  «Detectar chat ID» puede no encontrar nada (la ventana lo avisa).
+- **Las detecciones son `float` de Python** (`detector._filtrar` y `estado.normalizar`): con
+  `numpy.float32` el JSON de estado fallaba y el motor se caía la primera vez que veía algo
+  (encontrado al probar el modo casa sola con la cámara real el 11/12/2026).
+
 ## Pendientes
+- Modo casa sola: medir de noche con una persona real en el patio (de día sólo se vieron
+  peatones en la vereda).
 - Si hay falsos avisos de noche, evaluar subir `confianza_minima` o usar el flujo principal.

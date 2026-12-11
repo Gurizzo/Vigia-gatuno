@@ -1,5 +1,7 @@
 import time
 
+import pytest
+
 from vigilancia.configuracion import RUTA_XMEYE_PRINCIPAL, RUTA_XMEYE_SECUNDARIO, Camara, ruta_secundaria
 from vigilancia.detector import Deteccion
 from vigilancia.estado import EstadoMotor, escribir_estado, leer_estado, normalizar
@@ -44,3 +46,16 @@ def test_url_liviana_usa_el_flujo_secundario():
     camara = Camara("c", "Cámara Patio", "192.0.2.10", usuario="u")
     assert "stream=1.sdp" in camara.url_rtsp("x", liviano=True)
     assert "stream=0.sdp" in camara.url_rtsp("x")
+
+
+def test_estado_con_valores_de_numpy_se_escribe(tmp_path):
+    """El detector real trabaja con numpy.float32: el JSON de estado tiene que aceptarlo
+    (antes el motor se caía la primera vez que veía al gato)."""
+    import numpy as np
+    d = Deteccion(*np.array([10, 20, 30, 50], np.float32), np.float32(0.8))
+    archivo = tmp_path / "estado.json"
+    escribir_estado(archivo, EstadoMotor(time.time(), detecciones=normalizar([d], 100, 100),
+                                         personas=normalizar([d], 100, 100)))
+    estado = leer_estado(archivo)
+    assert estado.detecciones[0][:2] == pytest.approx((0.1, 0.2))
+    assert abs(estado.personas[0][4] - 0.8) < 1e-6

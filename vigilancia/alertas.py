@@ -28,6 +28,13 @@ def armar_leyenda(texto: str, nombre_camara: str = "", momento: str | None = Non
     return "\n".join(lineas)
 
 
+def leyenda_persona(texto: str, nombre_camara: str = "", momento: str | None = None) -> str:
+    """Modo casa sola: «🚨 Persona en el patio (cámara X) dd/mm/aaaa hh:mm»."""
+    camara = f" (cámara {nombre_camara})" if nombre_camara else ""
+    cuando = momento or datetime.now(ZONA_HORARIA).strftime("%d/%m/%Y %H:%M")
+    return f"🚨 {texto}{camara} {cuando}"
+
+
 def imagen_de_prueba() -> np.ndarray:
     """Imagen inventada para el aviso de prueba cuando no hay cámara a mano."""
     imagen = np.full((360, 640, 3), (60, 90, 60), np.uint8)
@@ -87,23 +94,45 @@ class AvisoTelegram:
             print("La foto no salió: mando el aviso sólo con texto.")
         return self._llamar("sendMessage", {"chat_id": self._chat, "text": texto})
 
-    def _llamar(self, metodo: str, datos: dict, archivos: dict | None = None) -> bool:
-        """Llama a la API de Telegram. Los errores se registran sin mostrar el token."""
+    def leer_actualizaciones(self, desde: int | None, espera: int = 25) -> dict | None:
+        """getUpdates con espera larga (los mensajes que le mandan al bot). None si falló.
+
+        `desde` es el offset: confirma (y Telegram ya no devuelve) los anteriores.
+        """
+        datos = {"timeout": espera, "allowed_updates": '["message"]'}
+        if desde is not None:
+            datos["offset"] = desde
+        return self._llamar("getUpdates", datos, espera=espera + 10, devolver=True,
+                            mostrar_error=False)
+
+    def _llamar(self, metodo: str, datos: dict, archivos: dict | None = None,
+                espera: float = 30, devolver: bool = False, mostrar_error: bool = True):
+        """Llama a la API de Telegram. Los errores se registran sin mostrar el token.
+
+        Devuelve True/False, o con devolver=True el JSON de la respuesta (None si falló).
+        """
         try:
             respuesta = requests.post(f"https://api.telegram.org/bot{self._token}/{metodo}",
-                                      data=datos, files=archivos, timeout=30)
+                                      data=datos, files=archivos, timeout=espera)
         except requests.RequestException as error:
             # El mensaje de error trae la URL con el token: mostrar solo el tipo.
-            print(f"No se pudo mandar el aviso por Telegram ({metodo}: {type(error).__name__}).")
-            return False
+            if mostrar_error:
+                print(f"No se pudo mandar el aviso por Telegram ({metodo}: {type(error).__name__}).")
+            return None if devolver else False
         if not respuesta.ok:
             try:
                 descripcion = respuesta.json().get("description", "")
             except ValueError:
                 descripcion = ""
-            print(f"Telegram respondió {respuesta.status_code} a {metodo}: "
-                  f"{descripcion.replace(self._token, '***')}")
-            return False
+            if mostrar_error:
+                print(f"Telegram respondió {respuesta.status_code} a {metodo}: "
+                      f"{descripcion.replace(self._token, '***')}")
+            return None if devolver else False
+        if devolver:
+            try:
+                return respuesta.json()
+            except ValueError:
+                return None
         return True
 
 
@@ -150,7 +179,10 @@ class Avisador:
         self._nombre_camara = nombre_camara
 
     def avisar(self, texto: str, imagen: np.ndarray | None, tipo: str) -> Path | None:
-        texto = armar_leyenda(texto, self._nombre_camara)
+        if tipo == "persona":  # personas.PERSONA
+            texto = leyenda_persona(texto, self._nombre_camara)
+        else:
+            texto = armar_leyenda(texto, self._nombre_camara)
         print(texto.replace("\n", " — "), flush=True)
         ruta = None
         if imagen is not None:

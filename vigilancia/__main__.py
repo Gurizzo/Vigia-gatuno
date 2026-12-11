@@ -26,7 +26,9 @@ from .camara import LectorCamara
 from .configuracion import (RAIZ, Almacen, Camara, Configuracion, cargar_configuracion,
                             camaras_a_vigilar, elegir_camara)
 from .detector import DetectorGatos
-from .dibujo import dibujar_detecciones, dibujar_texto, dibujar_zonas, sin_tildes
+from .comandos import EscuchaComandos
+from .dibujo import (dibujar_detecciones, dibujar_personas, dibujar_texto, dibujar_zona_personas,
+                     dibujar_zonas, sin_tildes)
 from .motor import CamaraVigilada, MotorVarias
 from .seguimiento import MonitorGato
 from .visor import CuadroSuelto, Fuente, Visor, esperar
@@ -55,6 +57,47 @@ def dibujar_evidencia(camara: CamaraVigilada, imagen, detecciones):
     return vista
 
 
+def dibujar_evidencia_personas(camara: CamaraVigilada, imagen, personas):
+    """La foto del aviso del modo casa sola: la zona y cada persona recuadrada."""
+    vista = imagen.copy()
+    dibujar_zona_personas(vista, camara.zonas.zona_personas)
+    dibujar_personas(vista, personas)
+    dibujar_texto(vista, sin_tildes(f"{camara.nombre} - persona en el patio"))
+    return vista
+
+
+class RecargaCasaSola:
+    """Lleva al motor los cambios del modo casa sola (ventana o Telegram) sin reiniciarlo."""
+
+    def __init__(self, almacen: Almacen, motor: MotorVarias) -> None:
+        self.almacen, self.motor = almacen, motor
+        self.momento = almacen.momento_ajustes()
+        self.proxima = 0.0
+
+    def revisar(self) -> None:
+        ahora = time.monotonic()
+        if ahora < self.proxima:
+            return
+        self.proxima = ahora + 1
+        momento = self.almacen.momento_ajustes()
+        if momento != self.momento:
+            self.momento = momento
+            self.motor.cambiar_casa_sola(self.almacen.casa_sola())
+
+
+def escuchar_telegram(configuracion: Configuracion, almacen: Almacen,
+                      telegram: AvisoTelegram) -> EscuchaComandos | None:
+    """/casasola on|off desde el chat configurado (sólo si Telegram está configurado)."""
+    if not configuracion.alertas.get("telegram") or not telegram.configurado:
+        return None
+    if not configuracion.alertas.get("comandos_telegram", True):
+        return None
+    print("Telegram: se puede prender o apagar el modo casa sola con /casasola on | off "
+          "(sólo desde tu chat).", flush=True)
+    return EscuchaComandos(telegram, almacen.chat_telegram(), almacen.cambiar_casa_sola,
+                           almacen.casa_sola).iniciar()
+
+
 def preparar_camara(camara: Camara, lector, configuracion: Configuracion, almacen: Almacen,
                     telegram: AvisoTelegram, prueba: bool = False) -> CamaraVigilada:
     zonas = almacen.cargar_zonas(camara.id)
@@ -66,7 +109,8 @@ def preparar_camara(camara: Camara, lector, configuracion: Configuracion, almace
                         origen)
     return CamaraVigilada(camara.id, camara.nombre, lector, zonas,
                           MonitorGato(zonas, configuracion.parametros_seguimiento()),
-                          avisador.avisar, almacen.archivo_estado(camara.id), dibujar_evidencia)
+                          avisador.avisar, almacen.archivo_estado(camara.id), dibujar_evidencia,
+                          dibujar_personas=dibujar_evidencia_personas)
 
 
 def guardar_captura(camara: Camara, almacen: Almacen, detector: DetectorGatos,
@@ -120,6 +164,7 @@ def vigilar_video(camara: Camara, video: str, motor: MotorVarias, mostrar: bool,
 def vigilar_camaras(motor: MotorVarias, lectores: list[LectorCamara], mostrar: bool,
                     almacen: Almacen) -> None:
     visor = None
+    recarga = RecargaCasaSola(almacen, motor)
     if mostrar:
         # El visor muestra el video a todos los cuadros que manda cada cámara; la detección
         # sigue a su ritmo. Con varias cámaras, mosaico (M o un clic cambian la vista).
@@ -132,6 +177,7 @@ def vigilar_camaras(motor: MotorVarias, lectores: list[LectorCamara], mostrar: b
     print(f"Vigilando {len(motor.camaras)} cámara(s): {nombres}.", flush=True)
     try:
         while True:
+            recarga.revisar()
             if motor.vuelta() is None:
                 if not esperar(visor, motor.espera_sugerida()):
                     break
@@ -178,8 +224,12 @@ def main() -> None:
         vigiladas.append(preparar_camara(camara, lector, configuracion, almacen, telegram,
                                          prueba=bool(argumentos.video)))
     motor = MotorVarias(vigiladas, detector, configuracion.detector["imagenes_por_segundo"],
-                        minutos_aviso_caida=configuracion.alertas.get("minutos_camara_caida", 5))
+                        minutos_aviso_caida=configuracion.alertas.get("minutos_camara_caida", 5),
+                        casa_sola=almacen.casa_sola())
     motor.ajustar_detector(int(configuracion.detector.get("hilos", 0) or 0))
+    if motor.casa_sola.activo:
+        print("Modo casa sola ACTIVADO: aviso si entra una persona.", flush=True)
+    escucha = None if argumentos.video else escuchar_telegram(configuracion, almacen, telegram)
     try:
         if argumentos.video:
             vigilar_video(camaras[0], argumentos.video, motor, argumentos.mostrar, almacen)
@@ -191,6 +241,8 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        if escucha:
+            escucha.detener()
         motor.borrar_estados()
         cv2.destroyAllWindows()
         print("Fin de la vigilancia.", flush=True)

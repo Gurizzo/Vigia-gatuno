@@ -23,3 +23,6 @@ alertas:
   telegram: true
   windows: true
   minutos_camara_caida: 5   # avisar (una sola vez) si una cámara queda sin imagen este tiempo
+  # Escuchar /casasola on|off en Telegram (sólo desde el chat configurado) para prender o
+  # apagar el modo casa sola a distancia. false = sólo desde la ventana.
+  comandos_telegram: true
