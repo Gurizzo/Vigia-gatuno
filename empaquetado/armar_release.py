@@ -4,7 +4,7 @@
   .venv\\Scripts\\python empaquetado\\armar_release.py 1.0.0
 
 Deja dist\\VigiaGatuno-v<versión>-win64.zip. No mete nada del usuario: ni %APPDATA%, ni .env,
-ni capturas; sólo el código, config.yaml, el modelo YOLOX y la foto CC0 del gato.
+ni capturas; sólo el código, config.yaml, el modelo YOLOX, las fotos de gato de la demo y el logo.
 """
 
 from __future__ import annotations
@@ -41,7 +41,8 @@ PROBARLA SIN CÁMARA
   Doble clic en "Probar con camara simulada.bat" (o, en la ventana, el botón
   "Probar con cámara simulada"). Se ven dos cámaras simuladas (patios dibujados) y en cada
   una un gato que cruza el portón; el detector corre de verdad sobre esas escenas y cada
-  aviso dice en qué cámara fue. No usa cámaras reales ni Telegram.
+  aviso dice en qué cámara fue. No usa cámaras reales ni Telegram. El gato de la segunda
+  cámara es el gato del autor, usado con su permiso.
 
 USARLA CON TUS CÁMARAS
   1. Doble clic en VigiaGatuno.exe.
@@ -66,6 +67,7 @@ LICENCIAS
   OpenCV: Apache-2.0. NumPy: BSD. PyYAML: MIT. requests: Apache-2.0. keyring: MIT.
   python-dotenv: BSD. tzdata: Apache-2.0. Python: PSF.
   Foto del gato "Chelsea" (datos de ejemplo de scikit-image): CC0, de Stefan van der Walt.
+  Gato de la segunda cámara de la demo y logo: del autor (MIT, como la app).
   Ejecutable armado con PyInstaller (GPL con excepción que permite distribuirlo).
   Los textos completos están en la carpeta "licencias".
 
@@ -82,6 +84,8 @@ TERCEROS = """Componentes de terceros incluidos en este ejecutable
 - Foto "Chelsea" (_internal/vigilancia/recursos/gato_cc0.png), de los datos de ejemplo de
   scikit-image: CC0 1.0 (dominio público), de Stefan van der Walt.
   https://creativecommons.org/publicdomain/zero/1.0/
+- El gato de la segunda cámara de la demo (gato_autor.png) y el logo son del autor de la app,
+  con la misma licencia MIT.
 - Python {python}: licencia PSF (python/LICENSE.txt).
 - PyInstaller: GPL 2.0 o posterior con una excepción que permite distribuir el ejecutable
   generado bajo cualquier licencia. https://pyinstaller.org/en/stable/license.html

@@ -18,8 +18,9 @@ afuera o deja de verse en el patio.
 - Visor en vivo: `.venv\Scripts\python -m vigilancia.visor --camara ID` o `--todas` (mosaico); `--calidad alta` usa el flujo principal.
 - Aviso de prueba: `.venv\Scripts\python -m vigilancia --probar-aviso`
 - Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo` (2 cámaras simuladas; `--camaras 1..4`)
-- Regenerar `docs/demo.gif`: `.venv\Scripts\python -m vigilancia.demo --grabar demo.mp4` y después
-  `ffmpeg -i demo.mp4 -vf "fps=5,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer" docs/demo.gif`
+- Regenerar `docs/demo.gif` (mosaico de 2 cámaras, en tiempo real, ~17 s): `.venv\Scripts\python -m vigilancia.demo --grabar demo.mp4` y después
+  `ffmpeg -i demo.mp4 -vf "fps=5,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer" docs/demo.gif`.
+  Revisar todos los cuadros antes de commitear.
 
 ## Estructura
 - `vigilancia/geometria.py`: punto en polígono, lado de la línea, cruce de segmentos (puro).
@@ -37,7 +38,7 @@ afuera o deja de verse en el patio.
 - `vigilancia/pantallas.py`: monitores de Windows por `ctypes` (área de trabajo, marco de la ventana, DPI por monitor).
 - `vigilancia/estado.py`: JSON por cámara en `%APPDATA%\Vigilancia\estado\` con lo que ve el motor (detecciones normalizadas, lado, último aviso), escrito de forma atómica; el visor lo lee.
 - `vigilancia/interfaz.py`: ventana Tkinter; lanza `vigilancia` (un proceso para todas las cámaras marcadas), `vigilancia.visor` y `vigilancia.zonas` como procesos hijos; lee los JSON de estado para las columnas Estado y Gato.
-- `vigilancia/demo.py`: escena inventada (OpenCV) + foto CC0 en `vigilancia/recursos/`, mismo detector y seguimiento; para el portfolio y para probar sin cámara. Con 2 o más cámaras usa `MotorVarias` con `CamaraSimulada` (la segunda es la escena espejada, con `espejar()` para las zonas); `--grabar` sigue siendo de una cámara (el GIF).
+- `vigilancia/demo.py`: escena inventada (OpenCV) + fotos de gato en `vigilancia/recursos/` (Chelsea CC0 y el gato del usuario, con transparencia), mismo detector y seguimiento; para el portfolio y para probar sin cámara. Con 2 o más cámaras usa `MotorVarias` con `CamaraSimulada` (la segunda es la escena espejada, con `espejar()` para las zonas); `--grabar` graba el mosaico armado con `Visor._componer` (sin ventana).
 - `Vigilancia.bat`: prepara el entorno la primera vez y abre la ventana.
 - `lanzador.py`: entrada del ejecutable; sin argumentos abre la ventana y con
   `--modulo X` corre un módulo de la lista permitida (motor, visor, zonas, demo).
@@ -129,7 +130,18 @@ afuera o deja de verse en el patio.
 - Historial revisado el 10/12/2026: sin token, IPs reales, número de serie ni imágenes de la
   cámara. El autor de los commits se reescribió al email privado de GitHub (noreply) antes
   del primer push.
-- `docs/demo.gif` es 100 % inventado (revisados todos los cuadros).
+- `docs/demo.gif` es 100 % inventado (revisados todos los cuadros): escenas dibujadas, Chelsea (CC0)
+  y el recorte del gato del usuario. Rehecho el 11/12/2026 con 2 cámaras (82 cuadros revisados).
+- **Gato del usuario** (`vigilancia/recursos/gato_autor.png`): recorte con GrabCut de una foto que
+  mandó el usuario, sólo el gato con fondo transparente (sin piso, sillón, pie, zapatilla ni texto
+  de la caja), guardado desde los píxeles sin metadatos. La foto original tenía sólo un perfil de
+  color ICC (sin EXIF ni GPS) y **no está en el repo**. En la demo no se espeja: espejado, el
+  detector casi no lo veía.
+- **Logo**: ilustración propia en `docs/logo.svg` (siamés asomado a una caja, de noche),
+  renderizada con Edge sin ventana a PNG; el `.ico` (16 a 256 px, PNG adentro) es el ícono del
+  ejecutable (`VigiaGatuno.spec`) y `vigilancia/recursos/logo.png` el de la ventana Tkinter.
+- `tests/test_privacidad.py` también falla si un PNG del repo tiene trozos de metadatos
+  (EXIF, iTXt, iCCP…). Chelsea se volvió a guardar sin ellos (mismos píxeles).
 
 ## Pendientes
 - Si hay falsos avisos de noche, evaluar subir `confianza_minima` o usar el flujo principal.

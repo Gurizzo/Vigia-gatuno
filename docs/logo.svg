@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Vigía gatuno</title>
+  <defs>
+    <radialGradient id="mascara" cx="50%" cy="58%" r="55%">
+      <stop offset="0" stop-color="#2a1d17"/>
+      <stop offset="0.7" stop-color="#3d2a20"/>
+      <stop offset="1" stop-color="#3d2a20" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pelo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9bf9c"/>
+      <stop offset="1" stop-color="#b8916a"/>
+    </linearGradient>
+  </defs>
+  <!-- fondo -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#1d2b45"/>
+  <circle cx="216" cy="44" r="12" fill="#f3e7b0"/>
+  <circle cx="221" cy="40" r="10.5" fill="#1d2b45"/>
+  <!-- orejas -->
+  <path d="M62 112 L70 40 Q74 34 80 38 L118 82 Z" fill="#3a271e"/>
+  <path d="M194 112 L186 40 Q182 34 176 38 L138 82 Z" fill="#3a271e"/>
+  <path d="M74 94 L78 54 L104 82 Z" fill="#6b4a3a"/>
+  <path d="M182 94 L178 54 L152 82 Z" fill="#6b4a3a"/>
+  <!-- cabeza -->
+  <ellipse cx="128" cy="128" rx="70" ry="58" fill="url(#pelo)"/>
+  <!-- máscara oscura de siamés -->
+  <ellipse cx="128" cy="138" rx="56" ry="46" fill="url(#mascara)"/>
+  <!-- ojos celestes -->
+  <ellipse cx="102" cy="124" rx="15" ry="16" fill="#8fd3ff"/>
+  <ellipse cx="154" cy="124" rx="15" ry="16" fill="#8fd3ff"/>
+  <ellipse cx="102" cy="126" rx="5" ry="11" fill="#14202e"/>
+  <ellipse cx="154" cy="126" rx="5" ry="11" fill="#14202e"/>
+  <circle cx="107" cy="117" r="4" fill="#ffffff"/>
+  <circle cx="159" cy="117" r="4" fill="#ffffff"/>
+  <!-- nariz y bigotes -->
+  <path d="M120 146 L136 146 L128 155 Z" fill="#7a5a50"/>
+  <g stroke="#e9dccb" stroke-width="2.5" stroke-linecap="round" opacity="0.85">
+    <path d="M96 150 L52 142"/><path d="M96 156 L54 160"/>
+    <path d="M160 150 L204 142"/><path d="M160 156 L202 160"/>
+  </g>
+  <!-- caja de cartón -->
+  <path d="M36 176 L220 176 L232 162 L24 162 Z" fill="#a8743f"/>
+  <rect x="36" y="176" width="184" height="58" rx="6" fill="#c9965c"/>
+  <path d="M36 176 L220 176" stroke="#8e5f31" stroke-width="3"/>
+  <rect x="112" y="176" width="32" height="58" fill="#d9ad78" opacity="0.6"/>
+  <!-- patas blancas apoyadas en el borde -->
+  <g fill="#ffffff" stroke="#c9c2bb" stroke-width="2">
+    <ellipse cx="88" cy="170" rx="22" ry="14"/>
+    <ellipse cx="168" cy="170" rx="22" ry="14"/>
+  </g>
+  <g stroke="#c9c2bb" stroke-width="2" stroke-linecap="round">
+    <path d="M81 162 L81 172"/><path d="M95 162 L95 172"/>
+    <path d="M161 162 L161 172"/><path d="M175 162 L175 172"/>
+  </g>
+</svg>

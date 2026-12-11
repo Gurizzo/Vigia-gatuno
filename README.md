@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="Logo de Vigía gatuno: un gato siamés asomado a una caja" width="128"></p>
+
 # Vigía gatuno 🐱
 
 [![CI](https://github.com/Gurizzo/Vigia-gatuno/actions/workflows/ci.yml/badge.svg)](https://github.com/Gurizzo/Vigia-gatuno/actions/workflows/ci.yml)
@@ -17,9 +19,10 @@ cuando hace un rato que no se lo ve.
 
 ## Demo
 
-![Demo de Vigilancia: el gato cruza el portón y salta la alerta](docs/demo.gif)
+![Demo de Vigilancia: dos cámaras simuladas; en cada una el gato cruza el portón y salta la alerta con el nombre de su cámara](docs/demo.gif)
 
-*Escena inventada (dibujada con OpenCV) y foto de gato CC0: la demo no muestra ninguna cámara real.*
+*Escenas inventadas (dibujadas con OpenCV). Los gatos son una foto CC0 y el gato del autor
+(recortado, sin fondo): la demo no muestra ninguna cámara real.*
 
 **Descarga para Windows (64 bits):**
 [`VigiaGatuno-v1.1.0-win64.zip`](https://github.com/Gurizzo/Vigia-gatuno/releases/latest/download/VigiaGatuno-v1.1.0-win64.zip)
@@ -38,16 +41,16 @@ Windows SmartScreen puede avisar porque el ejecutable no está firmado: "Más in
 `.venv\Scripts\python -m vigilancia.demo` (`--camaras 1` para una sola, hasta `--camaras 4`).
 
 El modo demo usa **cámaras simuladas**: el video se genera por código (patio de adoquines, muro y
-portón de rejas dibujados con OpenCV) y el gato es una foto CC0 que recorre el patio y cruza el
-portón. La segunda cámara es la misma escena espejada y su gato cruza unos segundos después, así
-se ven dos avisos, cada uno con el nombre de su cámara. **El detector corre de verdad** sobre esas
+portón de rejas dibujados con OpenCV) y un gato recorre el patio y cruza el portón. En la primera
+cámara es una foto CC0; en la segunda, la misma escena espejada, es el gato del autor y cruza unos
+segundos después, así se ven dos avisos, cada uno con el nombre de su cámara. **El detector corre de verdad** sobre esas
 escenas (no se inyectan detecciones simuladas) y pasa por el mismo motor que con cámaras reales:
-un solo detector repartido por turnos. No usa ninguna cámara ni manda nada a Telegram. El GIF de
-arriba es la demo de una cámara.
+un solo detector repartido por turnos. No usa ninguna cámara ni manda nada a Telegram.
 
 > **Privacidad:** el repo no tiene ninguna imagen de una cámara real (ni capturas, ni recortes,
-> ni versiones difuminadas). Las únicas imágenes son `docs/demo.gif` (cámara simulada) y la foto
-> CC0 del gato; una prueba automática falla si se agrega otra.
+> ni versiones difuminadas). Las únicas imágenes son `docs/demo.gif` (cámaras simuladas), el
+> logo y las dos fotos de gato de la demo, guardadas sin metadatos; una prueba automática falla
+> si se agrega otra imagen o si alguna tiene metadatos.
 
 ## Cómo funciona
 
@@ -249,9 +252,13 @@ hacia tu propio chat de Telegram.
 - [OpenCV](https://opencv.org/): Apache-2.0.
 - Modelo [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) del
   [OpenCV Model Zoo](https://github.com/opencv/opencv_zoo): Apache-2.0.
-- Foto del gato de la demo (`vigilancia/recursos/gato_cc0.png`): "Chelsea", de Stefan van der
-  Walt, **CC0** (sin restricciones), tomada de los datos de ejemplo de
+- Foto del gato de la primera cámara de la demo (`vigilancia/recursos/gato_cc0.png`): "Chelsea",
+  de Stefan van der Walt, **CC0** (sin restricciones), tomada de los datos de ejemplo de
   [scikit-image](https://github.com/scikit-image/scikit-image).
+- El gato de la segunda cámara (`vigilancia/recursos/gato_autor.png`) es **el gato del autor**,
+  usado con su permiso: un recorte sin fondo y sin metadatos, hecho con OpenCV (GrabCut).
+- El logo (`docs/logo.svg`, `docs/logo.png` y el ícono `empaquetado/vigia_gatuno.ico`) es una
+  ilustración propia inspirada en ese gato; va con la licencia MIT del repo.
 - NumPy (BSD), PyYAML (MIT), python-dotenv (BSD), requests (Apache-2.0), tzdata (Apache-2.0),
   keyring (MIT). Tkinter viene con Python.
 

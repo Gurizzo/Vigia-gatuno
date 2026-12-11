@@ -331,6 +331,10 @@ class VentanaPrincipal(tk.Tk):
         super().__init__()
         self.title("Vigilancia")
         self.minsize(640, 520)
+        logo = RAIZ / "vigilancia" / "recursos" / "logo.png"
+        if logo.exists():
+            self._logo = tk.PhotoImage(file=str(logo))  # se guarda para que no se borre
+            self.iconphoto(True, self._logo)
         self.almacen = Almacen()
         self.salida: queue.Queue = queue.Queue()
         self.vigilancia: ProcesoMotor | None = None   # un solo proceso para todas las cámaras
