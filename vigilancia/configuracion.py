@@ -15,6 +15,7 @@ import sys
 import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Callable
 from urllib.parse import quote
 
 import yaml
@@ -97,6 +98,7 @@ class Camara:
     usuario: str = ""
     ruta: str = RUTA_XMEYE_PRINCIPAL
     transporte: str = "tcp"
+    vigilar: bool = True  # entra en «Vigilar» (todas las marcadas, en un solo proceso)
     origen: str = field(default="app", compare=False)  # "app" o "env"
 
     def url_rtsp(self, clave: str, liviano: bool = False) -> str:
@@ -328,3 +330,24 @@ def elegir_camara(almacen: Almacen, id_camara: str | None) -> Camara:
         raise SystemExit("No hay cámaras configuradas. Abrir la ventana: python -m vigilancia.interfaz")
     raise SystemExit("Hay varias cámaras; elegir una con --camara: "
                      + ", ".join(c.id for c in camaras))
+
+
+def camaras_a_vigilar(almacen: Almacen, id_camara: str | None = None,
+                      avisar: Callable[[str], None] = print) -> list[Camara]:
+    """Con --camara, esa sola; si no, todas las marcadas para vigilar que tengan zonas."""
+    if id_camara:
+        return [elegir_camara(almacen, id_camara)]
+    camaras = almacen.listar()
+    if not camaras:
+        raise SystemExit("No hay cámaras configuradas. Abrir la ventana: python -m vigilancia.interfaz")
+    elegidas = []
+    for camara in camaras:
+        if not camara.vigilar:
+            continue
+        if not almacen.tiene_zonas(camara.id):
+            avisar(f"«{camara.nombre}» no tiene zonas dibujadas: no se vigila.")
+            continue
+        elegidas.append(camara)
+    if not elegidas:
+        raise SystemExit("Ninguna cámara para vigilar: marcar «Vigilar: sí» y dibujar sus zonas.")
+    return elegidas

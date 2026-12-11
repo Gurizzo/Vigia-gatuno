@@ -3,8 +3,9 @@
 Repo: `Gurizzo/Vigia-gatuno` (público, licencia MIT). CI en GitHub Actions (`ci.yml`: pytest en
 Windows con Python 3.11, baja y verifica el modelo). Dependabot semanal para `pip` y `github-actions`.
 
-App en Python que mira una cámara IP de la red local y avisa por Telegram (y notificación de
-Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse en el patio.
+App en Python que mira las cámaras IP de la red local (todas a la vez, en un solo proceso) y
+avisa por Telegram (y notificación de Windows) cuando el gato cruza la línea del portón hacia
+afuera o deja de verse en el patio.
 
 ## Comandos
 - Ventana (lo normal para el usuario): doble clic en `Vigilancia.bat` o `.venv\Scripts\python -m vigilancia.interfaz`
@@ -13,10 +14,10 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - Pruebas: `.venv\Scripts\python -m pytest`
 - Dibujar zonas: `.venv\Scripts\python -m vigilancia.zonas --camara ID`
 - Captura con detecciones: `.venv\Scripts\python -m vigilancia --camara ID --captura`
-- Vigilar: `.venv\Scripts\python -m vigilancia --camara ID [--mostrar] [--video archivo]`
+- Vigilar todas las marcadas: `.venv\Scripts\python -m vigilancia [--mostrar]`; una sola: `--camara ID`; video grabado: `--camara ID --video archivo`
 - Visor en vivo: `.venv\Scripts\python -m vigilancia.visor --camara ID` o `--todas` (mosaico); `--calidad alta` usa el flujo principal.
 - Aviso de prueba: `.venv\Scripts\python -m vigilancia --probar-aviso`
-- Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo`
+- Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo` (2 cámaras simuladas; `--camaras 1..4`)
 - Regenerar `docs/demo.gif`: `.venv\Scripts\python -m vigilancia.demo --grabar demo.mp4` y después
   `ffmpeg -i demo.mp4 -vf "fps=5,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer" docs/demo.gif`
 
@@ -24,7 +25,8 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - `vigilancia/geometria.py`: punto en polígono, lado de la línea, cruce de segmentos (puro).
 - `vigilancia/seguimiento.py`: `MonitorGato`, la lógica de cruce, ausencia y regreso (pura, probada en `tests/`).
 - `vigilancia/detector.py`: YOLOX por OpenCV DNN, clase COCO 15 (`cat`).
-- `vigilancia/camara.py`: lectura RTSP en un hilo, con reconexión.
+- `vigilancia/camara.py`: lectura RTSP en un hilo, con reconexión y espera creciente (`siguiente_espera`), topes de apertura/lectura y 2 hilos de decodificación.
+- `vigilancia/motor.py`: `MotorVarias`, varias cámaras con un solo detector por turnos, caídas (aviso único tras `minutos_camara_caida`, `descontar_pausa` en el seguimiento) y estado por cámara. Sin OpenCV ni Telegram: probado con simulaciones en `tests/test_motor.py`.
 - `vigilancia/alertas.py`: foto de evidencia, Telegram (`sendPhoto` con leyenda; si falla, `sendMessage`) y notificación de Windows. Probado con Telegram simulado en `tests/test_alertas.py`.
 - `vigilancia/zonas.py`: herramienta para dibujar el patio y el portón.
 - `vigilancia/configuracion.py`: `config.yaml` (parámetros) y `Almacen`: cámaras, zonas y Telegram en `%APPDATA%\Vigilancia` (o `VIGILANCIA_DATOS`), más la cámara opcional del `.env`.
@@ -34,8 +36,8 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - `vigilancia/visor.py`: ventana de OpenCV de la vista en vivo (teclas, pantalla completa, mosaico, fps). La usan el proceso `vigilancia.visor`, `vigilancia --mostrar` y la demo.
 - `vigilancia/pantallas.py`: monitores de Windows por `ctypes` (área de trabajo, marco de la ventana, DPI por monitor).
 - `vigilancia/estado.py`: JSON por cámara en `%APPDATA%\Vigilancia\estado\` con lo que ve el motor (detecciones normalizadas, lado, último aviso), escrito de forma atómica; el visor lo lee.
-- `vigilancia/interfaz.py`: ventana Tkinter; lanza `vigilancia`, `vigilancia.visor` y `vigilancia.zonas` como procesos hijos.
-- `vigilancia/demo.py`: escena inventada (OpenCV) + foto CC0 en `vigilancia/recursos/`, mismo detector y seguimiento; para el portfolio y para probar sin cámara.
+- `vigilancia/interfaz.py`: ventana Tkinter; lanza `vigilancia` (un proceso para todas las cámaras marcadas), `vigilancia.visor` y `vigilancia.zonas` como procesos hijos; lee los JSON de estado para las columnas Estado y Gato.
+- `vigilancia/demo.py`: escena inventada (OpenCV) + foto CC0 en `vigilancia/recursos/`, mismo detector y seguimiento; para el portfolio y para probar sin cámara. Con 2 o más cámaras usa `MotorVarias` con `CamaraSimulada` (la segunda es la escena espejada, con `espejar()` para las zonas); `--grabar` sigue siendo de una cámara (el GIF).
 - `Vigilancia.bat`: prepara el entorno la primera vez y abre la ventana.
 - `lanzador.py`: entrada del ejecutable; sin argumentos abre la ventana y con
   `--modulo X` corre un módulo de la lista permitida (motor, visor, zonas, demo).
@@ -43,8 +45,25 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
   (arma el zip con `.bat` de demo, LEEME y licencias) y `requirements.txt` (PyInstaller fijado).
 
 ## Decisiones
-- **Ventana en Tkinter**: viene con Python y no abre puertos (una web local sí). Cada cámara
-  se vigila en un proceso aparte, así no se traba la ventana y se pueden vigilar varias.
+- **Ventana en Tkinter**: viene con Python y no abre puertos (una web local sí). La vigilancia
+  corre en un proceso aparte, así no se traba la ventana.
+- **Todas las cámaras en un solo proceso** (desde v1.1.0; antes, un proceso por cámara): un hilo
+  lector por cámara y **un solo detector** que analiza por turnos (la cámara con imagen nueva
+  que más espera). El modelo se carga una vez y, si el procesador no alcanza, todas bajan el
+  ritmo por igual. Cada cámara tiene el campo `vigilar` (por defecto sí; los `camaras.yaml`
+  viejos no lo tienen). Cambiar qué cámaras se vigilan reinicia el proceso desde la ventana.
+- **Caídas**: una imagen de más de 10 s cuenta como cámara sin imagen (desde la última que
+  llegó). Aviso por Telegram una sola vez si sigue así `minutos_camara_caida` (5), y otro al
+  volver. El tiempo sin imagen se descuenta del seguimiento para no avisar «no se ve al gato».
+- **Hilos del detector** (`detector.hilos: 0` = automático): OpenCV usa todos los núcleos y
+  cada imagen cuesta 0,72 s de CPU con 16 hilos contra 0,33 s con 1 (medido). Al arrancar se
+  eligen los menos hilos que dejan al detector ocupado como mucho el 60 % del tiempo.
+- **Decodificación con 2 hilos** (`CAP_PROP_N_THREADS`): con los 16 por defecto cada flujo
+  2304×1296 ocupaba ~405 MB; con 2, ~75 MB al mismo ritmo. La opción `threads` de
+  `OPENCV_FFMPEG_CAPTURE_OPTIONS` no tiene efecto. Mediciones completas en el README («Rendimiento»).
+- La XM533 acepta sólo **2 conexiones simultáneas al flujo principal** (la tercera no abre).
+- En OpenCV 5 un grosor de letra mayor también ensancha el texto: el borde de `texto_con_borde`
+  se dibuja corriendo el mismo grosor unos píxeles.
 - **Contraseñas en el Administrador de credenciales** (`keyring`), nunca en archivos. La
   configuración no secreta va en `%APPDATA%\Vigilancia`, fuera del repo. El `.env` queda
   como opción avanzada.
@@ -83,6 +102,7 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
   (`VigiaGatuno.exe --modulo ...`, ver `ProcesoMotor` y `CONGELADO`); como el ejecutable no tiene
   consola, `lanzador.py` conecta `sys.stdout` a la tubería que pasa la ventana. En el
   ejecutable, `RAIZ` es la carpeta `_internal` (`sys._MEIPASS`).
+- v1.1.0: varias cámaras en un proceso; la demo del ejecutable abre 2 cámaras simuladas.
 - v1.0.0: zip de ~102 MB (el `cv2.pyd` ocupa 86 MB, FFmpeg 39 MB, el modelo 34 MB). Probado
   descomprimido en una carpeta limpia, sin Python en el PATH y con una carpeta de datos vacía.
 

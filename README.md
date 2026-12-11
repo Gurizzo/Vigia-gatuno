@@ -2,12 +2,15 @@
 
 [![CI](https://github.com/Gurizzo/Vigia-gatuno/actions/workflows/ci.yml/badge.svg)](https://github.com/Gurizzo/Vigia-gatuno/actions/workflows/ci.yml)
 
-**Vigilancia** es una app en Python que mira una cámara IP de la red local y **avisa al celular cuando el gato sale
-del patio**: cuando cruza la línea del portón hacia afuera o cuando hace un rato que no se lo ve.
+**Vigilancia** es una app en Python que mira las cámaras IP de la red local (una o varias a la vez) y
+**avisa al celular cuando el gato sale del patio**: cuando cruza la línea del portón hacia afuera o
+cuando hace un rato que no se lo ve.
 
+- **Todas las cámaras a la vez** en un solo proceso, con un solo detector compartido. Cada cámara
+  tiene sus zonas y su estado; si una se cae, las demás siguen y te avisa si queda caída.
 - Detección **local**, sin nube: YOLOX con OpenCV, en el procesador (no necesita placa de video).
 - Aviso gratis por **Telegram** con la **foto del momento** (recuadro del gato, patio y línea del
-  portón dibujados) y una leyenda con la alerta, la cámara, la fecha y la hora. Si la foto no
+  portón dibujados) y una leyenda con la alerta, **qué cámara fue**, la fecha y la hora. Si la foto no
   sale, llega igual el aviso de texto. También notificación de Windows.
 - Guarda una **foto de evidencia** de cada aviso.
 - Costo: **$0**. Todo es gratuito y de código abierto.
@@ -19,25 +22,28 @@ del patio**: cuando cruza la línea del portón hacia afuera o cuando hace un ra
 *Escena inventada (dibujada con OpenCV) y foto de gato CC0: la demo no muestra ninguna cámara real.*
 
 **Descarga para Windows (64 bits):**
-[`VigiaGatuno-v1.0.0-win64.zip`](https://github.com/Gurizzo/Vigia-gatuno/releases/latest/download/VigiaGatuno-v1.0.0-win64.zip)
+[`VigiaGatuno-v1.1.0-win64.zip`](https://github.com/Gurizzo/Vigia-gatuno/releases/latest/download/VigiaGatuno-v1.1.0-win64.zip)
 (~100 MB, [todos los Releases](../../releases)). Trae un ejecutable autocontenido: **no hace
 falta instalar Python**. Descomprimirlo en cualquier carpeta y:
 
 - **Probarla sin cámara:** doble clic en **`Probar con camara simulada.bat`**, o abrir
-  `VigiaGatuno.exe` y tocar **Probar con cámara simulada**. No usa cámara ni Telegram.
-- **Usarla con tu cámara:** abrir `VigiaGatuno.exe` y seguir los pasos de
+  `VigiaGatuno.exe` y tocar **Probar con cámara simulada**: abre **dos cámaras simuladas** en
+  mosaico, vigiladas a la vez. No usa cámaras reales ni Telegram.
+- **Usarla con tus cámaras:** abrir `VigiaGatuno.exe` y seguir los pasos de
   [Instalación y uso](#instalación-y-uso-sin-terminal). El zip no trae ninguna configuración:
   las cámaras, contraseñas y el bot se cargan en la ventana.
 
 Windows SmartScreen puede avisar porque el ejecutable no está firmado: "Más información" >
 "Ejecutar de todas formas". Desde el código fuente, la demo es
-`.venv\Scripts\python -m vigilancia.demo`.
+`.venv\Scripts\python -m vigilancia.demo` (`--camaras 1` para una sola, hasta `--camaras 4`).
 
-El modo demo es una **cámara simulada**: el video se genera por código (patio de adoquines, muro y
+El modo demo usa **cámaras simuladas**: el video se genera por código (patio de adoquines, muro y
 portón de rejas dibujados con OpenCV) y el gato es una foto CC0 que recorre el patio y cruza el
-portón. **El detector corre de verdad** sobre esa escena (no se inyectan detecciones simuladas)
-y pasa por la misma lógica de seguimiento que con una cámara real. No usa ninguna cámara ni
-manda nada a Telegram.
+portón. La segunda cámara es la misma escena espejada y su gato cruza unos segundos después, así
+se ven dos avisos, cada uno con el nombre de su cámara. **El detector corre de verdad** sobre esas
+escenas (no se inyectan detecciones simuladas) y pasa por el mismo motor que con cámaras reales:
+un solo detector repartido por turnos. No usa ninguna cámara ni manda nada a Telegram. El GIF de
+arriba es la demo de una cámara.
 
 > **Privacidad:** el repo no tiene ninguna imagen de una cámara real (ni capturas, ni recortes,
 > ni versiones difuminadas). Las únicas imágenes son `docs/demo.gif` (cámara simulada) y la foto
@@ -45,14 +51,19 @@ manda nada a Telegram.
 
 ## Cómo funciona
 
-1. Lee el video de la cámara por RTSP.
-2. Analiza unas 3 imágenes por segundo y busca gatos (clase `cat` de COCO).
+1. Lee el video de cada cámara por RTSP, cada una en su hilo.
+2. Un **solo detector** analiza unas 3 imágenes por segundo **de cada cámara**, por turnos, y busca
+   gatos (clase `cat` de COCO). Si el procesador no da abasto, todas bajan el ritmo por igual.
 3. Sigue el punto donde apoya el gato (el centro de abajo de su recuadro) contra dos zonas que
-   dibujás una vez: el **patio** (un polígono) y la **línea del portón**.
+   dibujás una vez por cámara: el **patio** (un polígono) y la **línea del portón**.
 4. Avisa si:
    - **cruza el portón** de adentro hacia afuera (lo confirma con 2 detecciones seguidas), o
    - estaba en el patio y **no se lo ve durante N segundos** (60 por defecto).
    - Opcional: avisa también cuando **vuelve**.
+5. Si una cámara deja de mandar imagen, reintenta con una espera creciente (1, 2, 4… hasta 60 s)
+   sin frenar a las demás. Si sigue caída 5 minutos (`minutos_camara_caida`), avisa **una sola
+   vez** por Telegram, y otra vez cuando vuelve. El rato sin imagen no cuenta como "no se ve al
+   gato".
 
 ## Instalación y uso (sin terminal)
 
@@ -65,13 +76,16 @@ el paso 2. Desde el código fuente hace falta Windows con
 2. **Buscar cámaras…** encuentra solas las cámaras de la red (ver abajo). Elegí una, tocá
    **Agregar seleccionada…**, cargá usuario y contraseña y, si tiene ONVIF, **Detectar ruta
    (ONVIF)** completa la ruta del video. **Probar conexión** muestra una imagen si conecta.
-   También se puede cargar a mano con **Agregar…**. Se pueden cargar varias cámaras.
+   También se puede cargar a mano con **Agregar…**. Se pueden cargar varias cámaras; cada una
+   tiene la casilla **Vigilar esta cámara** (o el botón **Vigilar sí/no**).
 3. **Dibujar zonas**: se abre una imagen de la cámara. Clics en los vértices del **patio** y
    Enter; dos clics para la **línea del portón**; un clic del lado de **afuera**; Enter guarda.
    `Z` deshace y `Esc` sale. Cada cámara tiene sus propias zonas.
 4. Cargar el **bot de Telegram** (token y chat ID) y tocar **Probar aviso**.
-5. **▶ Vigilar** empieza a vigilar esa cámara (sin ventana: avisa aunque no la mires).
-   **Abrir evidencias** muestra las fotos de cada aviso.
+5. **▶ Vigilar** vigila **todas las cámaras marcadas** a la vez, en un solo proceso (sin ventana:
+   avisa aunque no la mires). La lista muestra el estado de cada cámara (Vigilando, Sin imagen,
+   Detenida) y dónde está el gato (adentro, afuera, sin ver). Si cambiás qué cámaras se vigilan,
+   la vigilancia se reinicia sola. **Abrir evidencias** muestra las fotos de cada aviso.
 6. **Ver en vivo** abre la imagen de la cámara elegida y **Ver todas**, un mosaico con todas.
    Ver la sección siguiente.
 
@@ -92,8 +106,10 @@ posición.
 | `H` | Mostrar la ayuda |
 | `Esc` | Sale de pantalla completa; si no está en pantalla completa, cierra |
 
-- Arriba se ve el estado del gato (adentro, afuera, armado) y los **fps** del video; si la
-  cámara no se está vigilando dice "sin vigilar (solo video)".
+- Arriba de cada cámara se ve el estado del gato (adentro, afuera, armado) y los **fps** del
+  video; si la cámara no se está vigilando dice "sin vigilar (solo video)" y si la vigilancia
+  no recibe su imagen, "sin imagen (reconectando)". El aviso aparece en rojo en la cámara donde
+  pasó.
 - El visor usa el **flujo liviano** de la cámara (`stream=1` en XMEye, 800×448), que es más
   fluido. La detección **sigue usando el flujo principal**, porque con el liviano el gato
   daba muy poca confianza de noche; por eso el motor y el visor son procesos separados:
@@ -101,6 +117,31 @@ posición.
   `python -m vigilancia.visor --camara ID --calidad alta`.
 - Los recuadros que dibuja el visor son los del motor (unas 3 detecciones por segundo), así
   que pueden ir un poco atrás del video.
+
+### Rendimiento
+
+Medido el 11/12/2026 en la PC de desarrollo (procesador de 16 hilos, sin placa de video) con el
+flujo principal de una XiongMai XM533 (2304×1296, ~12 cuadros/s) y 3 imágenes analizadas por
+segundo de cada cámara. La cámara acepta sólo 2 conexiones al flujo principal, así que con 4
+cámaras las otras 2 son un video H.264 inventado de la misma resolución y ritmo.
+
+| Cámaras | Procesador (todo el equipo) | RAM (conjunto de trabajo) | Imágenes analizadas por cámara |
+|---|---|---|---|
+| 1 | 12 % (1,9 núcleos) | 209 MB | 3,0 por segundo |
+| 2 | 26 % (4,2 núcleos) | 309 MB | 3,0 por segundo |
+| 4 | 60 % (9,6 núcleos) | 435 MB | 3,0 por segundo |
+| 4, con `imagenes_por_segundo: 2` | 40 % (6,4 núcleos) | 435 MB | 2,0 por segundo |
+| 4, con `imagenes_por_segundo: 1` | 19 % (3,0 núcleos) | 418 MB | 1,0 por segundo |
+
+- Casi todo el procesador se va en el detector. Si es mucho, bajar `imagenes_por_segundo` en
+  `config.yaml`: con 2 por segundo un cruce se sigue confirmando bien (hacen falta 2 detecciones
+  seguidas).
+- **Hilos del detector:** más hilos detectan más rápido pero gastan más procesador en total
+  (1 hilo: 317 ms y 0,33 s de procesador por imagen; 16 hilos: 51 ms y 0,72 s). Con `hilos: 0`
+  (lo predeterminado) al arrancar se eligen los menos que alcanzan para todas las cámaras: 4 con
+  una cámara, 8 con dos, 16 con cuatro.
+- **RAM:** OpenCV abre cada flujo con un hilo de decodificación por núcleo y gasta ~405 MB por
+  cámara; se fija en 2 hilos (~75 MB, mismo ritmo). El modelo se carga una sola vez.
 
 ### Búsqueda automática de cámaras
 
@@ -159,8 +200,9 @@ python -m venv .venv
 .venv\Scripts\python -m vigilancia.interfaz                 # la ventana
 .venv\Scripts\python -m vigilancia.zonas --camara ID        # dibujar zonas
 .venv\Scripts\python -m vigilancia --camara ID --captura    # imagen con detecciones
-.venv\Scripts\python -m vigilancia --camara ID             # vigilar (sin ventana)
-.venv\Scripts\python -m vigilancia --camara ID --mostrar    # vigilar viendo la imagen
+.venv\Scripts\python -m vigilancia                        # vigilar todas las marcadas (sin ventana)
+.venv\Scripts\python -m vigilancia --camara ID             # vigilar una sola
+.venv\Scripts\python -m vigilancia --mostrar               # vigilar viendo la imagen (mosaico)
 .venv\Scripts\python -m vigilancia.visor --camara ID        # sólo mirar (flujo liviano)
 .venv\Scripts\python -m vigilancia.visor --todas            # mosaico de todas
 .venv\Scripts\python -m vigilancia --probar-aviso
@@ -168,7 +210,7 @@ python -m venv .venv
 
 ## Cámaras compatibles
 
-Probada con una cámara **XiongMai (XMEye)**. En "Tipo de cámara" hay rutas listas para XMEye,
+Probada con cámaras **XiongMai (XMEye)**. En "Tipo de cámara" hay rutas listas para XMEye,
 Hikvision y Dahua/Imou; para otra marca se elige "Otra" y se escribe la ruta del video. Si la
 ruta tiene `{usuario}` y `{clave}` se reemplazan ahí; si no, van en la URL
 (`rtsp://usuario:clave@ip:puerto/ruta`).
@@ -177,10 +219,10 @@ ruta tiene `{usuario}` y `{clave}` se reemplazan ahí; si no, van en la URL
 
 ```powershell
 .venv\Scripts\python -m pip install -r empaquetado\requirements.txt
-.venv\Scripts\python empaquetado\armar_release.py 1.0.0
+.venv\Scripts\python empaquetado\armar_release.py 1.1.0
 ```
 
-Deja `dist\VigiaGatuno-v1.0.0-win64.zip`, armado con PyInstaller (carpeta con
+Deja `dist\VigiaGatuno-v1.1.0-win64.zip`, armado con PyInstaller (carpeta con
 `VigiaGatuno.exe`, sin consola). Incluye el modelo YOLOX, `config.yaml`, la foto CC0, el
 `.bat` de la demo, un `LEEME.txt` y la carpeta `licencias` con las licencias de cada
 componente. No incluye nada de `%APPDATA%\Vigilancia` ni del `.env`.
@@ -191,13 +233,14 @@ componente. No incluye nada de `%APPDATA%\Vigilancia` ni del `.env`.
 .venv\Scripts\python -m pytest
 ```
 
-Prueban la lógica de cruce y ausencia con recorridos de gato inventados, la configuración de
-cámaras con un llavero en memoria y el descubrimiento con respuestas ONVIF simuladas: no usan
-la cámara, la red ni credenciales reales.
+Prueban la lógica de cruce y ausencia con recorridos de gato inventados, el motor de varias
+cámaras con cámaras, detector y reloj simulados (turnos, caídas, avisos por cámara), la
+configuración de cámaras con un llavero en memoria y el descubrimiento con respuestas ONVIF
+simuladas: no usan cámaras, la red ni credenciales reales.
 
 ## Privacidad
 
-Las imágenes de la cámara, las zonas y las cámaras se guardan en `%APPDATA%\Vigilancia`, fuera
+Las imágenes de las cámaras, las zonas y las cámaras se guardan en `%APPDATA%\Vigilancia`, fuera
 del repo; las contraseñas, en el Administrador de credenciales. Las fotos sólo salen de la PC
 hacia tu propio chat de Telegram.
 

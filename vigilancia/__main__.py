@@ -1,12 +1,16 @@
-"""Motor de vigilancia de una cámara: la mira, sigue al gato y avisa.
+"""Motor de vigilancia: mira todas las cámaras a la vez, sigue al gato y avisa.
 
 Lo normal es usar la ventana (python -m vigilancia.interfaz), que lanza este motor.
 Uso directo:
-  python -m vigilancia [--camara ID]                 vigilar (sin ventana)
-  python -m vigilancia --camara ID --mostrar         vigilar mostrando la imagen
+  python -m vigilancia                               vigilar todas las cámaras marcadas
+  python -m vigilancia --camara ID                   vigilar una sola
+  python -m vigilancia --mostrar                     vigilar mostrando la imagen (mosaico)
   python -m vigilancia --camara ID --captura         guardar una imagen con detecciones y salir
   python -m vigilancia --video x.mp4 --camara ID     usar un video grabado (con las zonas de ID)
   python -m vigilancia --probar-aviso                mandar un aviso de prueba y salir
+
+Un solo proceso y un solo detector para todas las cámaras (ver motor.py): cada cámara tiene
+su lector, sus zonas y su estado; si una se cae, las demás siguen.
 """
 
 from __future__ import annotations
@@ -19,10 +23,11 @@ import cv2
 
 from .alertas import Avisador, AvisoTelegram, imagen_de_prueba
 from .camara import LectorCamara
-from .configuracion import RAIZ, Almacen, cargar_configuracion, elegir_camara
+from .configuracion import (RAIZ, Almacen, Camara, Configuracion, cargar_configuracion,
+                            camaras_a_vigilar, elegir_camara)
 from .detector import DetectorGatos
-from .dibujo import dibujar_detecciones, dibujar_texto, dibujar_zonas
-from .estado import EstadoMotor, escribir_estado, normalizar
+from .dibujo import dibujar_detecciones, dibujar_texto, dibujar_zonas, sin_tildes
+from .motor import CamaraVigilada, MotorVarias
 from .seguimiento import MonitorGato
 from .visor import CuadroSuelto, Fuente, Visor, esperar
 
@@ -30,13 +35,113 @@ from .visor import CuadroSuelto, Fuente, Visor, esperar
 def leer_argumentos() -> argparse.Namespace:
     analizador = argparse.ArgumentParser(prog="vigilancia", description=__doc__,
                                          formatter_class=argparse.RawDescriptionHelpFormatter)
-    analizador.add_argument("--camara", help="id de la cámara (si hay una sola, no hace falta)")
+    analizador.add_argument("--camara", help="id de una cámara (sin esto: todas las marcadas)")
     analizador.add_argument("--mostrar", action="store_true", help="mostrar la ventana con la imagen")
-    analizador.add_argument("--video", help="archivo de video en vez de la cámara")
+    analizador.add_argument("--video", help="archivo de video en vez de la cámara (con --camara)")
     analizador.add_argument("--probar-aviso", action="store_true", help="mandar un aviso de prueba")
     analizador.add_argument("--captura", action="store_true",
                             help="guardar una imagen con detecciones y salir")
     return analizador.parse_args()
+
+
+def dibujar_evidencia(camara: CamaraVigilada, imagen, detecciones):
+    """La foto del aviso: zonas, recuadros y de qué cámara es."""
+    vista = imagen.copy()
+    dibujar_zonas(vista, camara.zonas)
+    dibujar_detecciones(vista, detecciones)
+    monitor = camara.monitor
+    dibujar_texto(vista, sin_tildes(f"{camara.nombre} - gato: {monitor.lado or 'sin ver'}"
+                                    f"{' (armado)' if monitor.armado else ''}"))
+    return vista
+
+
+def preparar_camara(camara: Camara, lector, configuracion: Configuracion, almacen: Almacen,
+                    telegram: AvisoTelegram, prueba: bool = False) -> CamaraVigilada:
+    zonas = almacen.cargar_zonas(camara.id)
+    if zonas is None:
+        raise SystemExit(f"La cámara '{camara.nombre}' no tiene zonas. Dibujarlas primero.")
+    # Con un video grabado, los avisos salen marcados para no confundirlos con uno real.
+    origen = f"{camara.nombre}, PRUEBA con video" if prueba else camara.nombre
+    avisador = Avisador(configuracion.alertas, telegram, almacen.carpeta_evidencias(camara.id),
+                        origen)
+    return CamaraVigilada(camara.id, camara.nombre, lector, zonas,
+                          MonitorGato(zonas, configuracion.parametros_seguimiento()),
+                          avisador.avisar, almacen.archivo_estado(camara.id), dibujar_evidencia)
+
+
+def guardar_captura(camara: Camara, almacen: Almacen, detector: DetectorGatos,
+                    video: str | None) -> None:
+    if video:
+        _, imagen = cv2.VideoCapture(video).read()
+    else:
+        lector = LectorCamara(almacen.url_rtsp(camara), camara.transporte, camara.nombre).iniciar()
+        print(f"Conectando con '{camara.nombre}' ({camara.ip})…")
+        try:
+            imagen = lector.esperar_imagen(20)
+        finally:
+            lector.detener()
+    if imagen is None:
+        raise SystemExit("No llegó imagen de la cámara. Revisar la IP, el usuario y la clave.")
+    detecciones = detector.detectar(imagen)
+    vista = imagen.copy()
+    zonas = almacen.cargar_zonas(camara.id)
+    if zonas:
+        dibujar_zonas(vista, zonas)
+    dibujar_detecciones(vista, detecciones)
+    carpeta = almacen.carpeta_capturas()
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta = carpeta / time.strftime(f"{camara.id}_%Y-%m-%d_%H-%M-%S.jpg")
+    cv2.imwrite(str(ruta), vista)
+    print(f"{len(detecciones)} gato(s) detectado(s). Imagen en {ruta}")
+
+
+def vigilar_video(camara: Camara, video: str, motor: MotorVarias, mostrar: bool,
+                  almacen: Almacen) -> None:
+    """Un video grabado se analiza cuadro por cuadro, con el tiempo del video."""
+    vigilada = motor.camaras[0]
+    fuente = cv2.VideoCapture(video)
+    cuadro = vigilada.lector
+    visor = (Visor([Fuente(camara.nombre, cuadro, vigilada.zonas, lambda: vigilada.estado)],
+                   f"Vigilancia - {camara.nombre}", almacen) if mostrar else None)
+    try:
+        while True:
+            ok, imagen = fuente.read()
+            if not ok:
+                break
+            cuadro.poner(imagen)
+            motor.analizar(vigilada, imagen, fuente.get(cv2.CAP_PROP_POS_MSEC) / 1000)
+            if not esperar(visor, 0.0):
+                break
+    finally:
+        if visor:
+            visor.cerrar()
+
+
+def vigilar_camaras(motor: MotorVarias, lectores: list[LectorCamara], mostrar: bool,
+                    almacen: Almacen) -> None:
+    visor = None
+    if mostrar:
+        # El visor muestra el video a todos los cuadros que manda cada cámara; la detección
+        # sigue a su ritmo. Con varias cámaras, mosaico (M o un clic cambian la vista).
+        fuentes = [Fuente(c.nombre, c.lector, c.zonas, (lambda c=c: c.estado))
+                   for c in motor.camaras]
+        titulo = ("Vigilancia - todas las camaras" if len(fuentes) > 1
+                  else f"Vigilancia - {fuentes[0].nombre}")
+        visor = Visor(fuentes, titulo, almacen, mosaico=len(fuentes) > 1)
+    nombres = ", ".join(f"'{c.nombre}'" for c in motor.camaras)
+    print(f"Vigilando {len(motor.camaras)} cámara(s): {nombres}.", flush=True)
+    try:
+        while True:
+            if motor.vuelta() is None:
+                if not esperar(visor, motor.espera_sugerida()):
+                    break
+            elif visor and not visor.paso(espera_ms=1):
+                break
+    finally:
+        if visor:
+            visor.cerrar()
+        for lector in lectores:
+            lector.detener()
 
 
 def main() -> None:
@@ -51,116 +156,44 @@ def main() -> None:
         avisador.avisar("Aviso de prueba de Vigilancia.", imagen_de_prueba(), "prueba")
         return
 
-    camara = elegir_camara(almacen, argumentos.camara)
-    # Con un video grabado, los avisos salen marcados para no confundirlos con uno real.
-    origen = f"{camara.nombre}, PRUEBA con video" if argumentos.video else camara.nombre
-    avisador = Avisador(configuracion.alertas, telegram, almacen.carpeta_evidencias(camara.id),
-                        origen)
     detector = DetectorGatos(RAIZ / configuracion.detector["modelo"],
                              configuracion.detector["confianza_minima"])
-    zonas = almacen.cargar_zonas(camara.id)
-    if zonas is None and not argumentos.captura:
-        raise SystemExit(f"La cámara '{camara.nombre}' no tiene zonas. Dibujarlas primero.")
-    monitor = MonitorGato(zonas, configuracion.parametros_seguimiento()) if zonas else None
-
-    if argumentos.video:
-        fuente = cv2.VideoCapture(argumentos.video)
-        lector = None
+    if argumentos.captura or argumentos.video:
+        camara = elegir_camara(almacen, argumentos.camara)
+        if argumentos.captura:
+            guardar_captura(camara, almacen, detector, argumentos.video)
+            return
+        camaras = [camara]
     else:
-        fuente = None
-        lector = LectorCamara(almacen.url_rtsp(camara), camara.transporte).iniciar()
-        print(f"Conectando con '{camara.nombre}' ({camara.ip})…")
-        if lector.esperar_imagen(20) is None:
-            lector.detener()
-            raise SystemExit("No llegó imagen de la cámara. Revisar la IP, el usuario y la clave.")
+        camaras = camaras_a_vigilar(almacen, argumentos.camara)
 
-    if argumentos.captura:
-        if lector:
-            imagen, _ = lector.ultima_imagen()
+    lectores = []
+    vigiladas = []
+    for camara in camaras:
+        if argumentos.video:
+            lector = CuadroSuelto()
         else:
-            _, imagen = fuente.read()
-        try:
-            detecciones = detector.detectar(imagen)
-            vista = imagen.copy()
-            if zonas:
-                dibujar_zonas(vista, zonas)
-            dibujar_detecciones(vista, detecciones)
-            carpeta = almacen.carpeta_capturas()
-            carpeta.mkdir(parents=True, exist_ok=True)
-            ruta = carpeta / time.strftime(f"{camara.id}_%Y-%m-%d_%H-%M-%S.jpg")
-            cv2.imwrite(str(ruta), vista)
-            print(f"{len(detecciones)} gato(s) detectado(s). Imagen en {ruta}")
-        finally:
-            if lector:
-                lector.detener()
-        return
-
-    intervalo = 1 / configuracion.detector["imagenes_por_segundo"]
-    momento_anterior = 0.0
-    archivo_estado = almacen.archivo_estado(camara.id)
-    estado = EstadoMotor()
-    visor = None
-    if argumentos.mostrar:
-        # La imagen se muestra del tamaño de la ventana, a todos los cuadros que manda la cámara;
-        # la detección sigue a su ritmo (imagenes_por_segundo).
-        fuente_visor = lector or CuadroSuelto()
-        visor = Visor([Fuente(camara.nombre, fuente_visor, zonas, lambda: estado)],
-                      f"Vigilancia - {camara.nombre}", almacen)
-    print(f"Vigilando '{camara.nombre}'.")
+            lector = LectorCamara(almacen.url_rtsp(camara), camara.transporte, camara.nombre)
+            lectores.append(lector)
+        vigiladas.append(preparar_camara(camara, lector, configuracion, almacen, telegram,
+                                         prueba=bool(argumentos.video)))
+    motor = MotorVarias(vigiladas, detector, configuracion.detector["imagenes_por_segundo"],
+                        minutos_aviso_caida=configuracion.alertas.get("minutos_camara_caida", 5))
+    motor.ajustar_detector(int(configuracion.detector.get("hilos", 0) or 0))
     try:
-        while True:
-            if lector:
-                imagen, momento = lector.ultima_imagen()
-                if imagen is None or momento == momento_anterior:
-                    if not esperar(visor, 0.05):
-                        break
-                    continue
-                if time.time() - momento > 10:
-                    if not esperar(visor, 0.5):  # la imagen está vieja: la cámara se cortó
-                        break
-                    continue
-                momento_anterior = momento
-            else:
-                ok, imagen = fuente.read()
-                if not ok:
-                    break
-                momento = fuente.get(cv2.CAP_PROP_POS_MSEC) / 1000
-                if visor:
-                    fuente_visor.poner(imagen)
-
-            inicio = time.time()
-            alto, ancho = imagen.shape[:2]
-            detecciones = detector.detectar(imagen)
-            puntos = [d.punto_de_apoyo(ancho, alto) for d in detecciones]
-            eventos = monitor.actualizar(momento, puntos)
-
-            estado = EstadoMotor(time.time(), monitor.lado or "", monitor.armado,
-                                 normalizar(detecciones, ancho, alto),
-                                 estado.ultimo_aviso, estado.momento_aviso)
-            if eventos:
-                vista = imagen.copy()
-                dibujar_zonas(vista, zonas)
-                dibujar_detecciones(vista, detecciones)
-                estado_texto = monitor.lado or "sin ver"
-                dibujar_texto(vista, f"gato: {estado_texto}{' (armado)' if monitor.armado else ''}")
-                for evento in eventos:
-                    avisador.avisar(evento.mensaje, vista, evento.tipo)
-                estado.ultimo_aviso, estado.momento_aviso = eventos[-1].mensaje, time.time()
-            escribir_estado(archivo_estado, estado)
-
-            restante = intervalo - (time.time() - inicio) if lector else 0.0
-            if not esperar(visor, max(0.0, restante)):
-                break
+        if argumentos.video:
+            vigilar_video(camaras[0], argumentos.video, motor, argumentos.mostrar, almacen)
+        else:
+            for camara, lector in zip(camaras, lectores):
+                print(f"Conectando con '{camara.nombre}' ({camara.ip})…", flush=True)
+                lector.iniciar()
+            vigilar_camaras(motor, lectores, argumentos.mostrar, almacen)
     except KeyboardInterrupt:
         pass
     finally:
-        if visor:
-            visor.cerrar()
-        if lector:
-            lector.detener()
-        archivo_estado.unlink(missing_ok=True)
+        motor.borrar_estados()
         cv2.destroyAllWindows()
-        print(f"Fin de la vigilancia de '{camara.nombre}'.")
+        print("Fin de la vigilancia.", flush=True)
 
 
 if __name__ == "__main__":
