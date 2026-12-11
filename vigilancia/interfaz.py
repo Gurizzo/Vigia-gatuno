@@ -325,6 +325,7 @@ class VentanaPrincipal(tk.Tk):
         self.salida: queue.Queue = queue.Queue()
         self.vigilancias: dict[str, ProcesoMotor] = {}
         self.proceso_zonas: ProcesoMotor | None = None
+        self.visores: list[ProcesoMotor] = []
 
         marco = ttk.Frame(self, padding=10)
         marco.pack(fill="both", expand=True)
@@ -357,8 +358,8 @@ class VentanaPrincipal(tk.Tk):
         fila2.pack(fill="x", pady=(6, 0))
         ttk.Button(fila2, text="▶ Vigilar", command=self._vigilar).pack(side="left")
         ttk.Button(fila2, text="■ Detener", command=self._detener).pack(side="left", padx=4)
-        self.ver_en_vivo = tk.BooleanVar(value=True)
-        ttk.Checkbutton(fila2, text="Ver la imagen en vivo", variable=self.ver_en_vivo).pack(side="left")
+        ttk.Button(fila2, text="Ver en vivo", command=self._ver_en_vivo).pack(side="left", padx=(8, 0))
+        ttk.Button(fila2, text="Ver todas", command=self._ver_todas).pack(side="left", padx=4)
         ttk.Button(fila2, text="Abrir evidencias", command=self._abrir_evidencias).pack(side="right")
         ttk.Button(fila2, text="Modo demo", command=self._demo).pack(side="right", padx=4)
 
@@ -511,10 +512,20 @@ class VentanaPrincipal(tk.Tk):
         if actual and actual.activo:
             return
         argumentos = ["-m", "vigilancia", "--camara", camara.id]
-        if self.ver_en_vivo.get():
-            argumentos.append("--mostrar")
         self.vigilancias[camara.id] = ProcesoMotor(argumentos, self.salida, camara.nombre)
         self._refrescar_lista()
+
+    def _ver_en_vivo(self) -> None:
+        """Visor aparte: se puede abrir y cerrar sin cortar la vigilancia."""
+        camara = self._seleccionada()
+        if camara:
+            self.visores.append(ProcesoMotor(["-m", "vigilancia.visor", "--camara", camara.id],
+                                             self.salida, f"visor {camara.nombre}"))
+
+    def _ver_todas(self) -> None:
+        if not self.almacen.listar():
+            return
+        self.visores.append(ProcesoMotor(["-m", "vigilancia.visor", "--todas"], self.salida, "visor"))
 
     def _detener_camara(self, id_camara: str) -> None:
         proceso = self.vigilancias.pop(id_camara, None)
@@ -613,6 +624,8 @@ class VentanaPrincipal(tk.Tk):
             proceso.detener()
         if self.proceso_zonas:
             self.proceso_zonas.detener()
+        for visor in self.visores:
+            visor.detener()
         self.destroy()
 
 

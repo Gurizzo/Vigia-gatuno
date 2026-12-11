@@ -62,8 +62,37 @@ Requiere Windows con [Python 3.11](https://www.python.org/downloads/) o más nue
    Enter; dos clics para la **línea del portón**; un clic del lado de **afuera**; Enter guarda.
    `Z` deshace y `Esc` sale. Cada cámara tiene sus propias zonas.
 4. Cargar el **bot de Telegram** (token y chat ID) y tocar **Probar aviso**.
-5. **▶ Vigilar**. Con "Ver la imagen en vivo" se abre una ventana con las detecciones.
+5. **▶ Vigilar** empieza a vigilar esa cámara (sin ventana: avisa aunque no la mires).
    **Abrir evidencias** muestra las fotos de cada aviso.
+6. **Ver en vivo** abre la imagen de la cámara elegida y **Ver todas**, un mosaico con todas.
+   Ver la sección siguiente.
+
+### Vista en vivo
+
+La imagen se ajusta a la ventana sin deformarse y **nunca queda más grande que la pantalla**
+donde está la ventana (tiene en cuenta la barra de tareas y el escalado de Windows). Se puede
+agrandar, achicar, maximizar o pasar a otro monitor; al cerrarla se recuerdan el tamaño y la
+posición.
+
+| Tecla o mouse | Qué hace |
+|---|---|
+| `A` | Ajustar a la ventana (lo normal) |
+| `1` | Tamaño real (100 %): el mouse elige qué parte de la imagen se ve |
+| `F11`, `F` o doble clic | Pantalla completa en el monitor donde está la ventana |
+| `M` | Mosaico de todas las cámaras (un clic en una la muestra sola) |
+| `Tab` o flechas | Otra cámara |
+| `H` | Mostrar la ayuda |
+| `Esc` | Sale de pantalla completa; si no está en pantalla completa, cierra |
+
+- Arriba se ve el estado del gato (adentro, afuera, armado) y los **fps** del video; si la
+  cámara no se está vigilando dice "sin vigilar (solo video)".
+- El visor usa el **flujo liviano** de la cámara (`stream=1` en XMEye, 800×448), que es más
+  fluido. La detección **sigue usando el flujo principal**, porque con el liviano el gato
+  daba muy poca confianza de noche; por eso el motor y el visor son procesos separados:
+  abrir o cerrar el visor no corta la vigilancia. Para ver el principal:
+  `python -m vigilancia.visor --camara ID --calidad alta`.
+- Los recuadros que dibuja el visor son los del motor (unas 3 detecciones por segundo), así
+  que pueden ir un poco atrás del video.
 
 ### Búsqueda automática de cámaras
 
@@ -122,7 +151,10 @@ python -m venv .venv
 .venv\Scripts\python -m vigilancia.interfaz                 # la ventana
 .venv\Scripts\python -m vigilancia.zonas --camara ID        # dibujar zonas
 .venv\Scripts\python -m vigilancia --camara ID --captura    # imagen con detecciones
-.venv\Scripts\python -m vigilancia --camara ID --mostrar    # vigilar
+.venv\Scripts\python -m vigilancia --camara ID             # vigilar (sin ventana)
+.venv\Scripts\python -m vigilancia --camara ID --mostrar    # vigilar viendo la imagen
+.venv\Scripts\python -m vigilancia.visor --camara ID        # sólo mirar (flujo liviano)
+.venv\Scripts\python -m vigilancia.visor --todas            # mosaico de todas
 .venv\Scripts\python -m vigilancia --probar-aviso
 ```
 

@@ -74,6 +74,17 @@ def construir_url(ip: str, puerto: int, usuario: str, clave: str, ruta: str) -> 
     return f"rtsp://{credenciales}{ip}:{puerto}{ruta}"
 
 
+def ruta_secundaria(ruta: str) -> str:
+    """Ruta del flujo liviano (substream) para la vista en vivo; si no se conoce, la misma ruta."""
+    reemplazos = [("stream=0.sdp", "stream=1.sdp"),          # XMEye / XiongMai
+                  ("/Streaming/Channels/101", "/Streaming/Channels/102"),  # Hikvision
+                  ("subtype=0", "subtype=1")]                # Dahua
+    for principal, secundario in reemplazos:
+        if principal in ruta:
+            return ruta.replace(principal, secundario)
+    return ruta
+
+
 @dataclass
 class Camara:
     id: str
@@ -85,9 +96,10 @@ class Camara:
     transporte: str = "tcp"
     origen: str = field(default="app", compare=False)  # "app" o "env"
 
-    def url_rtsp(self, clave: str) -> str:
+    def url_rtsp(self, clave: str, liviano: bool = False) -> str:
         """Contiene la clave: no imprimir. Para mostrar, usar url_enmascarada()."""
-        return construir_url(self.ip, self.puerto, self.usuario, clave, self.ruta)
+        ruta = ruta_secundaria(self.ruta) if liviano else self.ruta
+        return construir_url(self.ip, self.puerto, self.usuario, clave, ruta)
 
     def url_enmascarada(self) -> str:
         marca = "CLAVEOCULTA"  # sin caracteres que se codifiquen en la URL
@@ -225,9 +237,13 @@ class Almacen:
             return os.environ.get("CAMARA_CLAVE", "")
         return obtener_secreto(f"camara:{camara.id}") or ""
 
-    def url_rtsp(self, camara: Camara) -> str:
-        """Contiene la clave: no imprimir."""
-        return camara.url_rtsp(self.clave(camara))
+    def url_rtsp(self, camara: Camara, liviano: bool = False) -> str:
+        """Contiene la clave: no imprimir. liviano=True usa el flujo secundario (vista en vivo)."""
+        return camara.url_rtsp(self.clave(camara), liviano)
+
+    def archivo_estado(self, id_camara: str) -> Path:
+        """Lo que ve el motor (detecciones, lado del gato), para que lo dibuje el visor."""
+        return self.carpeta / "estado" / f"{id_camara}.json"
 
     def enmascarar(self, texto: str, camara: Camara | None = None) -> str:
         secretos = [self.token_telegram()]
@@ -274,6 +290,17 @@ class Almacen:
 
     def token_telegram(self) -> str:
         return (obtener_secreto("telegram") or os.environ.get("TELEGRAM_TOKEN", "")).strip()
+
+    def ventana_visor(self) -> tuple[int, int, int, int] | None:
+        """Posición y tamaño guardados de la ventana del visor (x, y, ancho, alto)."""
+        rect = self._leer_ajustes().get("ventana_visor")
+        return tuple(int(v) for v in rect) if rect and len(rect) == 4 else None
+
+    def guardar_ventana_visor(self, rect: tuple[int, int, int, int]) -> None:
+        ajustes = self._leer_ajustes()
+        ajustes["ventana_visor"] = [int(v) for v in rect]
+        with open(self._archivo_ajustes, "w", encoding="utf-8") as f:
+            yaml.safe_dump(ajustes, f, allow_unicode=True)
 
     def guardar_telegram(self, chat_id: str, token: str | None) -> None:
         """token=None deja el token guardado como estaba."""

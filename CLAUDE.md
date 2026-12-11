@@ -14,6 +14,7 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - Dibujar zonas: `.venv\Scripts\python -m vigilancia.zonas --camara ID`
 - Captura con detecciones: `.venv\Scripts\python -m vigilancia --camara ID --captura`
 - Vigilar: `.venv\Scripts\python -m vigilancia --camara ID [--mostrar] [--video archivo]`
+- Visor en vivo: `.venv\Scripts\python -m vigilancia.visor --camara ID` o `--todas` (mosaico); `--calidad alta` usa el flujo principal.
 - Aviso de prueba: `.venv\Scripts\python -m vigilancia --probar-aviso`
 - Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo`
 - Regenerar `docs/demo.gif`: `.venv\Scripts\python -m vigilancia.demo --grabar demo.mp4` y después
@@ -29,7 +30,11 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - `vigilancia/configuracion.py`: `config.yaml` (parámetros) y `Almacen`: cámaras, zonas y Telegram en `%APPDATA%\Vigilancia` (o `VIGILANCIA_DATOS`), más la cámara opcional del `.env`.
 - `vigilancia/secretos.py`: claves y token en el Administrador de credenciales (keyring) y `enmascarar()`.
 - `vigilancia/descubrimiento.py`: búsqueda de cámaras (WS-Discovery multicast, escaneo de la /24 propia, ONVIF directo) y `obtener_url_stream()` (GetProfiles/GetStreamUri con WS-Security digest).
-- `vigilancia/interfaz.py`: ventana Tkinter; lanza `vigilancia` y `vigilancia.zonas` como procesos hijos.
+- `vigilancia/vista.py`: escalado puro de la vista (ajustar con bandas, 100 %, mosaico, tamaño inicial, limitar a la pantalla). Probado en `tests/test_vista.py`.
+- `vigilancia/visor.py`: ventana de OpenCV de la vista en vivo (teclas, pantalla completa, mosaico, fps). La usan el proceso `vigilancia.visor`, `vigilancia --mostrar` y la demo.
+- `vigilancia/pantallas.py`: monitores de Windows por `ctypes` (área de trabajo, marco de la ventana, DPI por monitor).
+- `vigilancia/estado.py`: JSON por cámara en `%APPDATA%\Vigilancia\estado\` con lo que ve el motor (detecciones normalizadas, lado, último aviso), escrito de forma atómica; el visor lo lee.
+- `vigilancia/interfaz.py`: ventana Tkinter; lanza `vigilancia`, `vigilancia.visor` y `vigilancia.zonas` como procesos hijos.
 - `vigilancia/demo.py`: escena inventada (OpenCV) + foto CC0 en `vigilancia/recursos/`, mismo detector y seguimiento; para el portfolio y para probar sin cámara.
 - `Vigilancia.bat`: prepara el entorno la primera vez y abre la ventana.
 
@@ -60,6 +65,13 @@ Windows) cuando el gato cruza la línea del portón hacia afuera o deja de verse
 - "Volvió" se avisa tras una ausencia por tiempo, o cuando un gato entra desde afuera después
   de un cruce (no porque otro gato siga en el patio).
 - Con `--video` los avisos salen marcados "PRUEBA con video".
+- **Vista en vivo aparte del motor**: el visor muestra el flujo liviano (fluido, 10-11 fps en la
+  XM533) y dibuja lo que publica el motor, que sigue detectando sobre el principal. Así se
+  abre y cierra sin cortar la vigilancia, y el mosaico no necesita un motor por celda.
+- El visor arma él mismo la imagen del tamaño exacto de la ventana (`WINDOW_FREERATIO` +
+  bandas), así las zonas y recuadros se dibujan ya escalados. Cada segundo revisa que la
+  ventana (con su marco) entre en el área de trabajo de su monitor; si está maximizada, no la
+  toca. Probado en los dos monitores del usuario (1920×1080 y 1280×1024, 96 DPI).
 
 ## Cámara
 - XiongMai (XMEye), placas XM533/XM535 (informan marca "H264"). RTSP en 554 con Digest,

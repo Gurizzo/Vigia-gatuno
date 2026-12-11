@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-import unicodedata
 from pathlib import Path
 
 import cv2
@@ -21,8 +20,10 @@ import numpy as np
 
 from .configuracion import RAIZ, cargar_configuracion
 from .detector import DetectorGatos
-from .dibujo import ROJO, dibujar_detecciones, dibujar_texto, dibujar_zonas, escala
+from .dibujo import ROJO, dibujar_detecciones, dibujar_texto, dibujar_zonas, escala, sin_tildes
+from .estado import EstadoMotor, normalizar
 from .seguimiento import ParametrosSeguimiento, MonitorGato, Zonas
+from .visor import CuadroSuelto, Fuente, Visor, esperar
 
 ANCHO, ALTO = 1280, 720
 CUADROS_POR_SEGUNDO = 5
@@ -95,11 +96,6 @@ def generar_cuadros():
         yield segundo, np.clip(cuadro + ruido, 0, 255).astype(np.uint8)
 
 
-def sin_tildes(texto: str) -> str:
-    """OpenCV no dibuja tildes: 'cruzó el portón' -> 'cruzo el porton'."""
-    return unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
-
-
 def dibujar_alerta(imagen: np.ndarray, texto: str) -> None:
     k = escala(imagen)
     cv2.rectangle(imagen, (0, int(ALTO * 0.88)), (ANCHO, ALTO), ROJO, -1)
@@ -122,6 +118,11 @@ def correr_demo(grabar: str | None = None, mostrar: bool = True) -> list[str]:
         escritor = cv2.VideoWriter(grabar, cv2.VideoWriter_fourcc(*"mp4v"), CUADROS_POR_SEGUNDO,
                                    (ANCHO, ALTO))
     alerta, alerta_hasta, tipos = "", -1.0, []
+    visor, cuadro_visor, estado = None, CuadroSuelto(), EstadoMotor()
+    if mostrar:
+        # Misma ventana que con una cámara real: se ajusta a la pantalla.
+        visor = Visor([Fuente("Camara simulada (demo)", cuadro_visor, ZONAS_DEMO, lambda: estado)],
+                      "Vigilancia - modo demo")
     print("Modo demo: escena inventada, sin cámara. Esc o q para salir.")
     try:
         for segundo, cuadro in generar_cuadros():
@@ -131,6 +132,15 @@ def correr_demo(grabar: str | None = None, mostrar: bool = True) -> list[str]:
                 tipos.append(evento.tipo)
                 alerta, alerta_hasta = f"ALERTA: {evento.mensaje}", segundo + 3
                 print(f"🐱 {evento.mensaje} (demo, segundo {segundo:.1f})", flush=True)
+                estado.ultimo_aviso, estado.momento_aviso = alerta, time.time()
+            if visor:
+                estado = EstadoMotor(time.time(), monitor.lado or "", monitor.armado,
+                                     normalizar(detecciones, ANCHO, ALTO),
+                                     estado.ultimo_aviso, estado.momento_aviso)
+                cuadro_visor.poner(cuadro)
+                if not esperar(visor, 1 / CUADROS_POR_SEGUNDO):
+                    break
+                continue
             vista = cuadro.copy()
             dibujar_zonas(vista, ZONAS_DEMO)
             dibujar_detecciones(vista, detecciones)
@@ -139,13 +149,9 @@ def correr_demo(grabar: str | None = None, mostrar: bool = True) -> list[str]:
                 dibujar_alerta(vista, sin_tildes(alerta))
             if escritor:
                 escritor.write(vista)
-            if mostrar:
-                cv2.imshow("Vigilancia - modo demo", vista)
-                if cv2.waitKey(int(1000 / CUADROS_POR_SEGUNDO)) & 0xFF in (27, ord("q")):
-                    break
-            elif not escritor:
-                time.sleep(1 / CUADROS_POR_SEGUNDO)
     finally:
+        if visor:
+            visor.cerrar()
         if escritor:
             escritor.release()
         cv2.destroyAllWindows()

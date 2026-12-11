@@ -22,7 +22,9 @@ from .camara import LectorCamara
 from .configuracion import RAIZ, Almacen, cargar_configuracion, elegir_camara
 from .detector import DetectorGatos
 from .dibujo import dibujar_detecciones, dibujar_texto, dibujar_zonas
+from .estado import EstadoMotor, escribir_estado, normalizar
 from .seguimiento import MonitorGato
+from .visor import CuadroSuelto, Fuente, Visor, esperar
 
 
 def leer_argumentos() -> argparse.Namespace:
@@ -95,17 +97,27 @@ def main() -> None:
 
     intervalo = 1 / configuracion.detector["imagenes_por_segundo"]
     momento_anterior = 0.0
-    titulo = f"Vigilancia - {camara.nombre}"
+    archivo_estado = almacen.archivo_estado(camara.id)
+    estado = EstadoMotor()
+    visor = None
+    if argumentos.mostrar:
+        # La imagen se muestra del tamaño de la ventana, a todos los cuadros que manda la cámara;
+        # la detección sigue a su ritmo (imagenes_por_segundo).
+        fuente_visor = lector or CuadroSuelto()
+        visor = Visor([Fuente(camara.nombre, fuente_visor, zonas, lambda: estado)],
+                      f"Vigilancia - {camara.nombre}", almacen)
     print(f"Vigilando '{camara.nombre}'.")
     try:
         while True:
             if lector:
                 imagen, momento = lector.ultima_imagen()
                 if imagen is None or momento == momento_anterior:
-                    time.sleep(0.05)
+                    if not esperar(visor, 0.05):
+                        break
                     continue
                 if time.time() - momento > 10:
-                    time.sleep(0.5)  # la imagen está vieja: la cámara se cortó
+                    if not esperar(visor, 0.5):  # la imagen está vieja: la cámara se cortó
+                        break
                     continue
                 momento_anterior = momento
             else:
@@ -113,6 +125,8 @@ def main() -> None:
                 if not ok:
                     break
                 momento = fuente.get(cv2.CAP_PROP_POS_MSEC) / 1000
+                if visor:
+                    fuente_visor.poner(imagen)
 
             inicio = time.time()
             alto, ancho = imagen.shape[:2]
@@ -120,27 +134,31 @@ def main() -> None:
             puntos = [d.punto_de_apoyo(ancho, alto) for d in detecciones]
             eventos = monitor.actualizar(momento, puntos)
 
-            if eventos or argumentos.mostrar:
+            estado = EstadoMotor(time.time(), monitor.lado or "", monitor.armado,
+                                 normalizar(detecciones, ancho, alto),
+                                 estado.ultimo_aviso, estado.momento_aviso)
+            if eventos:
                 vista = imagen.copy()
                 dibujar_zonas(vista, zonas)
                 dibujar_detecciones(vista, detecciones)
-                estado = monitor.lado or "sin ver"
-                dibujar_texto(vista, f"gato: {estado}{' (armado)' if monitor.armado else ''}")
+                estado_texto = monitor.lado or "sin ver"
+                dibujar_texto(vista, f"gato: {estado_texto}{' (armado)' if monitor.armado else ''}")
                 for evento in eventos:
                     avisador.avisar(evento.mensaje, vista, evento.tipo)
-                if argumentos.mostrar:
-                    cv2.imshow(titulo, vista)
-                    tecla = cv2.waitKey(1) & 0xFF
-                    if tecla in (27, ord("q")) or cv2.getWindowProperty(titulo, cv2.WND_PROP_VISIBLE) < 1:
-                        break
+                estado.ultimo_aviso, estado.momento_aviso = eventos[-1].mensaje, time.time()
+            escribir_estado(archivo_estado, estado)
 
-            if lector:
-                time.sleep(max(0.0, intervalo - (time.time() - inicio)))
+            restante = intervalo - (time.time() - inicio) if lector else 0.0
+            if not esperar(visor, max(0.0, restante)):
+                break
     except KeyboardInterrupt:
         pass
     finally:
+        if visor:
+            visor.cerrar()
         if lector:
             lector.detener()
+        archivo_estado.unlink(missing_ok=True)
         cv2.destroyAllWindows()
         print(f"Fin de la vigilancia de '{camara.nombre}'.")
 

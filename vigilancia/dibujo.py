@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 import cv2
 import numpy as np
 
@@ -12,6 +14,11 @@ VERDE = (80, 200, 80)
 ROJO = (60, 60, 230)
 AMARILLO = (0, 210, 255)
 BLANCO = (255, 255, 255)
+
+
+def sin_tildes(texto: str) -> str:
+    """OpenCV no dibuja tildes: 'cruzó el portón' -> 'cruzo el porton'."""
+    return unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
 
 
 def escala(imagen: np.ndarray) -> float:
@@ -52,3 +59,35 @@ def dibujar_texto(imagen: np.ndarray, texto: str, fila: int = 0) -> None:
     y = int((25 + fila * 25) * k)
     cv2.putText(imagen, texto, (int(10 * k), y), cv2.FONT_HERSHEY_SIMPLEX, 0.65 * k, (0, 0, 0), int(4 * k))
     cv2.putText(imagen, texto, (int(10 * k), y), cv2.FONT_HERSHEY_SIMPLEX, 0.65 * k, BLANCO, int(2 * k))
+
+
+# --- sobre la vista escalada (visor en vivo) ----------------------------------------------
+def dibujar_zonas_en_vista(lienzo: np.ndarray, t, zonas: Zonas) -> None:
+    """Como dibujar_zonas, pero sobre la vista ya escalada: `t` es la vista.Transformacion."""
+    patio = np.array([t.punto(*p) for p in zonas.patio], np.int32)
+    capa = lienzo.copy()
+    cv2.fillPoly(capa, [patio], VERDE)
+    cv2.addWeighted(capa, 0.2, lienzo, 0.8, 0, lienzo)
+    cv2.polylines(lienzo, [patio], True, VERDE, 2, cv2.LINE_AA)
+    a, b = (t.punto(*p) for p in zonas.porton)
+    cv2.line(lienzo, a, b, ROJO, 3, cv2.LINE_AA)
+    izquierdo = min(a, b)
+    cv2.putText(lienzo, "porton", (izquierdo[0] + 5, izquierdo[1] - 8),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.6, ROJO, 2, cv2.LINE_AA)
+
+
+def dibujar_detecciones_en_vista(lienzo: np.ndarray, t, detecciones) -> None:
+    """`detecciones`: (x1, y1, x2, y2, confianza) normalizados, como los publica el motor."""
+    for x1, y1, x2, y2, confianza in detecciones:
+        a, b = t.punto(x1, y1), t.punto(x2, y2)
+        cv2.rectangle(lienzo, a, b, AMARILLO, 2)
+        cv2.putText(lienzo, f"gato {confianza:.0%}", (a[0], max(15, a[1] - 6)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, AMARILLO, 2, cv2.LINE_AA)
+        cv2.circle(lienzo, ((a[0] + b[0]) // 2, b[1]), 5, AMARILLO, -1)
+
+
+def texto_con_borde(lienzo: np.ndarray, texto: str, origen: tuple[int, int],
+                    tamanio: float = 0.6, color=BLANCO) -> None:
+    texto = sin_tildes(texto)
+    cv2.putText(lienzo, texto, origen, cv2.FONT_HERSHEY_SIMPLEX, tamanio, (0, 0, 0), 4, cv2.LINE_AA)
+    cv2.putText(lienzo, texto, origen, cv2.FONT_HERSHEY_SIMPLEX, tamanio, color, 1, cv2.LINE_AA)
