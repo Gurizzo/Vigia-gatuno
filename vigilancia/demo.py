@@ -298,7 +298,14 @@ def main() -> None:
     analizador.add_argument("--grabar", help="grabar la demo en este archivo .mp4 (sin ventana)")
     analizador.add_argument("--camaras", type=int, choices=(1, 2, 3, 4), default=2,
                             help="cuántas cámaras simular (predeterminado: 2)")
+    analizador.add_argument("--porton", action="store_true",
+                            help="demo del aviso al llegar en auto (gato sobre el riel)")
     argumentos = analizador.parse_args()
+    if argumentos.porton:
+        from .demo_porton import correr_demo_porton
+        avisos = correr_demo_porton()
+        print(f"Fin de la demo. Avisos de llegada: {len(avisos)}.")
+        return
     if argumentos.camaras == 1:
         tipos = correr_demo(argumentos.grabar, mostrar=not argumentos.grabar)
     else:

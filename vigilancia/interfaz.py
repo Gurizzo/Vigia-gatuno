@@ -27,6 +27,7 @@ from .camara import capturar_una_imagen
 from .dibujo import dibujar_zonas
 from .descubrimiento import CamaraEncontrada, ErrorOnvif, buscar_camaras, obtener_url_stream
 from .estado import leer_estado
+from .porton import SENSIBILIDADES
 from .configuracion import (CONGELADO, RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen, Camara,
                             validar_camara)
 
@@ -352,7 +353,7 @@ class VentanaPrincipal(tk.Tk):
                                   height=5, selectmode="browse")
         for columna, texto, ancho in (("#0", "Nombre", 170), ("ip", "IP", 110),
                                       ("zonas", "Zonas", 60), ("vigilar", "Vigilar", 60),
-                                      ("estado", "Estado", 100), ("gato", "Gato", 130)):
+                                      ("estado", "Estado", 100), ("gato", "Gato", 190)):
             self.lista.heading(columna, text=texto)
             self.lista.column(columna, width=ancho, anchor="w" if columna in ("#0", "ip") else "center")
         self.lista.pack(fill="both", expand=True)
@@ -375,6 +376,9 @@ class VentanaPrincipal(tk.Tk):
         ttk.Button(fila2, text="Ver todas", command=self._ver_todas).pack(side="left", padx=4)
         ttk.Button(fila2, text="Abrir evidencias", command=self._abrir_evidencias).pack(side="right")
         ttk.Button(fila2, text="Probar con cámara simulada", command=self._demo).pack(side="right", padx=4)
+
+        # --- aviso al llegar en auto (portón) ---
+        self._armar_porton(marco)
 
         # --- Telegram ---
         tele = ttk.LabelFrame(marco, text="Aviso por Telegram", padding=8)
@@ -410,6 +414,113 @@ class VentanaPrincipal(tk.Tk):
         self.after(1000, self._refrescar_estados)
         if not self.almacen.listar():
             self._registrar("No hay cámaras todavía: tocá «Buscar cámaras…» para encontrarlas en la red.")
+
+    def _armar_porton(self, marco: ttk.Frame) -> None:
+        """Aviso al llegar en auto: ¿el gato está sobre el riel? La app no mueve el portón."""
+        cuadro = ttk.LabelFrame(marco, text="Aviso al llegar en auto (riel del portón)", padding=8)
+        cuadro.pack(fill="x", pady=(10, 0))
+        p = self.almacen.porton()
+        self.porton_activo = tk.BooleanVar(value=p.activo)
+        ttk.Checkbutton(cuadro, text="Avisar por Telegram si el gato está sobre el riel cuando llega "
+                        "un auto", variable=self.porton_activo).grid(row=0, column=0, columnspan=4,
+                                                                    sticky="w")
+        self.porton_riel = tk.StringVar()
+        self.porton_llegada = tk.StringVar()
+        ttk.Label(cuadro, text="Cámara que ve el riel").grid(row=1, column=0, sticky="w", pady=(4, 0))
+        self.combo_riel = ttk.Combobox(cuadro, textvariable=self.porton_riel, state="readonly", width=24)
+        self.combo_riel.grid(row=1, column=1, sticky="w", padx=4, pady=(4, 0))
+        ttk.Label(cuadro, text="Cámara que ve la llegada").grid(row=2, column=0, sticky="w", pady=(4, 0))
+        self.combo_llegada = ttk.Combobox(cuadro, textvariable=self.porton_llegada, state="readonly",
+                                          width=24)
+        self.combo_llegada.grid(row=2, column=1, sticky="w", padx=4, pady=(4, 0))
+        self.porton_segundos = tk.StringVar(value=f"{p.segundos_llegada:g}")
+        ttk.Label(cuadro, text="Segundos quieto para «llegó»").grid(row=1, column=2, sticky="w",
+                                                                   padx=(12, 0), pady=(4, 0))
+        ttk.Spinbox(cuadro, from_=2, to=30, increment=1, width=5,
+                    textvariable=self.porton_segundos).grid(row=1, column=3, sticky="w", pady=(4, 0))
+        self.porton_minutos = tk.StringVar(value=f"{p.minutos_entre_avisos:g}")
+        ttk.Label(cuadro, text="Minutos sin repetir el aviso").grid(row=2, column=2, sticky="w",
+                                                                   padx=(12, 0), pady=(4, 0))
+        ttk.Spinbox(cuadro, from_=1, to=60, increment=1, width=5,
+                    textvariable=self.porton_minutos).grid(row=2, column=3, sticky="w", pady=(4, 0))
+        self.porton_sensibilidad = tk.StringVar(value=p.sensibilidad)
+        ttk.Label(cuadro, text="Sensibilidad (gato en el riel)").grid(row=3, column=0, sticky="w",
+                                                                     pady=(4, 0))
+        ttk.Combobox(cuadro, textvariable=self.porton_sensibilidad, state="readonly", width=8,
+                     values=list(SENSIBILIDADES)).grid(row=3, column=1, sticky="w", padx=4, pady=(4, 0))
+        botones = ttk.Frame(cuadro)
+        botones.grid(row=4, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        ttk.Button(botones, text="Guardar", command=self._guardar_porton).pack(side="left")
+        ttk.Button(botones, text="Dibujar riel y llegada", command=self._dibujar_porton
+                   ).pack(side="left", padx=4)
+        ttk.Label(botones, text="La app sólo avisa: no abre ni cierra el portón.",
+                  foreground="gray").pack(side="left", padx=8)
+        self._porton_inicial = p
+
+    def _opciones_porton(self) -> None:
+        """Llena las listas de cámaras del aviso de llegada (nombre visible, id guardado)."""
+        self._nombres_camaras = {c.nombre: c.id for c in self.almacen.listar()}
+        nombres = list(self._nombres_camaras)
+        self.combo_riel.config(values=nombres)
+        self.combo_llegada.config(values=nombres)
+        por_id = {v: k for k, v in self._nombres_camaras.items()}
+        p = self._porton_inicial
+        unica = nombres[0] if len(nombres) == 1 else ""
+        if not self.porton_riel.get():
+            self.porton_riel.set(por_id.get(p.camara_riel, unica))
+        if not self.porton_llegada.get():
+            self.porton_llegada.set(por_id.get(p.camara_llegada, unica))
+
+    def _guardar_porton(self) -> None:
+        try:
+            segundos = float(self.porton_segundos.get().replace(",", "."))
+            minutos = float(self.porton_minutos.get().replace(",", "."))
+        except ValueError:
+            messagebox.showwarning("Vigilancia", "Segundos y minutos tienen que ser números.", parent=self)
+            return
+        if not 1 <= segundos <= 60 or not 1 <= minutos <= 240:
+            messagebox.showwarning("Vigilancia", "Segundos entre 1 y 60, minutos entre 1 y 240.",
+                                   parent=self)
+            return
+        p = self.almacen.porton()
+        p.activo = self.porton_activo.get()
+        p.camara_riel = self._nombres_camaras.get(self.porton_riel.get(), "")
+        p.camara_llegada = self._nombres_camaras.get(self.porton_llegada.get(), "")
+        p.segundos_llegada, p.minutos_entre_avisos = segundos, minutos
+        p.sensibilidad = self.porton_sensibilidad.get()
+        if p.activo and not (p.camara_riel and p.camara_llegada):
+            messagebox.showwarning("Vigilancia", "Elegí qué cámara ve el riel y cuál la llegada.",
+                                   parent=self)
+            return
+        self.almacen.guardar_porton(p)
+        self._porton_inicial = p
+        self._registrar("Aviso al llegar en auto: " + ("activado." if p.activo else "desactivado."))
+        if p.activo:
+            for id_camara, que in ((p.camara_riel, "riel"), (p.camara_llegada, "llegada")):
+                zonas = self.almacen.cargar_zonas(id_camara)
+                if not zonas or len(getattr(zonas, que)) < 3:
+                    self._registrar(f"Falta dibujar la zona «{que}»: elegí la cámara y tocá "
+                                    "«Dibujar riel y llegada».")
+        if self.vigilando:
+            self._registrar("Reinicio la vigilancia para tomar el cambio.")
+            self._detener_vigilancia()
+            self.after(1500, self._vigilar)
+
+    def _dibujar_porton(self) -> None:
+        camara = self._seleccionada()
+        if not camara:
+            return
+        if not self.almacen.tiene_zonas(camara.id):
+            messagebox.showinfo("Vigilancia", "Primero dibujá el patio y el portón con «Dibujar zonas».",
+                                parent=self)
+            return
+        if self.proceso_zonas and self.proceso_zonas.activo:
+            messagebox.showinfo("Vigilancia", "Ya está abierta la herramienta de zonas.", parent=self)
+            return
+        self._registrar(f"Zonas del portón de «{camara.nombre}»: clics en la franja del riel y Enter; "
+                        "después la calle o entrada (llegada) y Enter. N saltea una zona.")
+        self.proceso_zonas = ProcesoMotor(["-m", "vigilancia.zonas", "--camara", camara.id, "--porton"],
+                                          self.salida, "zonas")
 
     # --- utilidades ---
     def _registrar(self, linea: str) -> None:
@@ -447,6 +558,8 @@ class VentanaPrincipal(tk.Tk):
         if not estado.conectada:
             return "Sin imagen", ""
         gato = (estado.lado or "sin ver") + (" (armado)" if estado.armado else "")
+        if estado.riel:
+            gato += f" · riel: {estado.riel}"
         return "Vigilando", gato
 
     def _refrescar_estados(self) -> None:
@@ -470,6 +583,7 @@ class VentanaPrincipal(tk.Tk):
             self.lista.selection_set(seleccion[0])
         elif self.lista.get_children():
             self.lista.selection_set(self.lista.get_children()[0])
+        self._opciones_porton()
 
     def _seleccionada(self) -> Camara | None:
         seleccion = self.lista.selection()

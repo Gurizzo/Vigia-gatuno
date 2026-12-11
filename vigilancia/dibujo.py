@@ -14,11 +14,15 @@ VERDE = (80, 200, 80)
 ROJO = (60, 60, 230)
 AMARILLO = (0, 210, 255)
 BLANCO = (255, 255, 255)
+NARANJA = (0, 140, 255)   # zona del riel
+CELESTE = (230, 170, 60)  # zona de llegada
 
 
 def sin_tildes(texto: str) -> str:
     """OpenCV no dibuja tildes: 'cruzó el portón' -> 'cruzo el porton'."""
-    return unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
+    texto = texto.replace("—", "-").replace("¡", "")
+    texto = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
+    return " ".join(texto.split())  # sin los espacios dobles que dejan los emojis
 
 
 def escala(imagen: np.ndarray) -> float:
@@ -43,6 +47,21 @@ def dibujar_zonas(imagen: np.ndarray, zonas: Zonas) -> None:
     izquierdo = min(a, b)
     cv2.putText(imagen, "porton", (izquierdo[0] + int(5 * k), izquierdo[1] - int(10 * k)),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.7 * k, ROJO, int(2 * k))
+    dibujar_zonas_porton(imagen, zonas, lambda p: a_pixeles(p, ancho, alto), k)
+
+
+def dibujar_zonas_porton(imagen: np.ndarray, zonas: Zonas, a_punto, k: float = 1.0) -> None:
+    """Zonas del aviso de llegada: riel (naranja) y llegada (celeste), si están dibujadas."""
+    for puntos, color, nombre in ((zonas.riel, NARANJA, "riel"), (zonas.llegada, CELESTE, "llegada")):
+        if len(puntos) < 3:
+            continue
+        poligono = np.array([a_punto(p) for p in puntos], np.int32)
+        cv2.polylines(imagen, [poligono], True, color, max(1, int(2 * k)), cv2.LINE_AA)
+        x = poligono[:, 0].min()
+        # el riel va pegado a la línea del portón: su nombre se escribe abajo para no taparla
+        y = (poligono[:, 1].max() + 20 * k) if nombre == "riel" else (poligono[:, 1].min() - 6 * k)
+        cv2.putText(imagen, nombre, (int(x + 4 * k), int(max(14 * k, y))),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6 * k, color, max(1, int(2 * k)), cv2.LINE_AA)
 
 
 def dibujar_detecciones(imagen: np.ndarray, detecciones: list[Deteccion]) -> None:
@@ -74,6 +93,7 @@ def dibujar_zonas_en_vista(lienzo: np.ndarray, t, zonas: Zonas) -> None:
     izquierdo = min(a, b)
     cv2.putText(lienzo, "porton", (izquierdo[0] + 5, izquierdo[1] - 8),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, ROJO, 2, cv2.LINE_AA)
+    dibujar_zonas_porton(lienzo, zonas, lambda p: t.punto(*p))
 
 
 def dibujar_detecciones_en_vista(lienzo: np.ndarray, t, detecciones) -> None:

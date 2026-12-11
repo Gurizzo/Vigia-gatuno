@@ -27,6 +27,9 @@ class Zonas:
     patio: list[Punto]
     porton: tuple[Punto, Punto]
     signo_afuera: int  # +1 o -1: signo de lado_de_linea() para los puntos de afuera
+    # Opcionales, para el aviso de llegada (ver porton.py): franja del riel y calle/entrada.
+    riel: list[Punto] = field(default_factory=list)
+    llegada: list[Punto] = field(default_factory=list)
 
     def clasificar(self, punto: Punto) -> str | None:
         """ADENTRO si está en el patio, AFUERA si está del lado de afuera del portón, si no None."""

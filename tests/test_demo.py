@@ -47,3 +47,31 @@ def test_demo_con_dos_camaras_avisa_cada_cruce_en_su_camara():
 
     eventos = correr_demo_varias(2, mostrar=False, reloj=lambda: reloj.ahora, al_esperar=avanzar)
     assert eventos == [(NOMBRES_DEMO[0], "cruzo_porton"), (NOMBRES_DEMO[1], "cruzo_porton")]
+
+
+@pytest.mark.skipif(not hay_modelo, reason="falta modelos/yolox_s.onnx")
+def test_demo_del_porton_avisa_gato_libre_y_duda_y_no_el_auto_que_pasa():
+    """Con el modelo real y escenas inventadas: 4 autos (uno pasa de largo) y la cámara del
+    riel que se cae al final."""
+    from vigilancia.demo_porton import correr_demo_porton
+
+    class Reloj:
+        ahora = 1000.0
+
+        def __call__(self):
+            return self.ahora
+
+    reloj = Reloj()
+
+    def esperar(segundos):
+        reloj.ahora += max(segundos, 0.01)
+
+    # a 2 imágenes por segundo, para que la prueba no tarde tanto
+    avisos = correr_demo_porton(mostrar=False, reloj=reloj, al_esperar=esperar,
+                                imagenes_por_segundo=2)
+    assert avisos == [
+        "🚗 Llegó un auto — ⚠️ ¡el gato está sobre el riel!",
+        "🚗 Llegó un auto — ✅ el riel está libre",
+        "🚗 Llegó un auto — ❓ no puedo confirmar si el riel está libre "
+        "(la cámara del riel no manda imagen)",
+    ]

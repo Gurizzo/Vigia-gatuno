@@ -17,7 +17,8 @@ afuera o deja de verse en el patio.
 - Vigilar todas las marcadas: `.venv\Scripts\python -m vigilancia [--mostrar]`; una sola: `--camara ID`; video grabado: `--camara ID --video archivo`
 - Visor en vivo: `.venv\Scripts\python -m vigilancia.visor --camara ID` o `--todas` (mosaico); `--calidad alta` usa el flujo principal.
 - Aviso de prueba: `.venv\Scripts\python -m vigilancia --probar-aviso`
-- Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo` (2 cámaras simuladas; `--camaras 1..4`)
+- Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo` (2 cámaras simuladas; `--camaras 1..4`; `--porton` = aviso de llegada)
+- Zonas del portón (riel y llegada): `.venv\Scripts\python -m vigilancia.zonas --camara ID --porton`
 - Regenerar `docs/demo.gif` (mosaico de 2 cámaras, en tiempo real, ~17 s): `.venv\Scripts\python -m vigilancia.demo --grabar demo.mp4` y después
   `ffmpeg -i demo.mp4 -vf "fps=5,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer" docs/demo.gif`.
   Revisar todos los cuadros antes de commitear.
@@ -28,6 +29,11 @@ afuera o deja de verse en el patio.
 - `vigilancia/detector.py`: YOLOX por OpenCV DNN, clase COCO 15 (`cat`).
 - `vigilancia/camara.py`: lectura RTSP en un hilo, con reconexión y espera creciente (`siguiente_espera`), topes de apertura/lectura y 2 hilos de decodificación.
 - `vigilancia/motor.py`: `MotorVarias`, varias cámaras con un solo detector por turnos, caídas (aviso único tras `minutos_camara_caida`, `descontar_pausa` en el seguimiento) y estado por cámara. Sin OpenCV ni Telegram: probado con simulaciones en `tests/test_motor.py`.
+- `vigilancia/porton.py`: aviso al llegar en auto (rama `feat/porton-aviso`). `ObservadorRiel` (LIBRE/GATO/DUDA),
+  `DetectorLlegada` (vehículos seguidos en la zona de llegada: quieto o acercándose N s = llegó),
+  `VigiaPorton` (une los dos dentro del motor) y `ParametrosPorton` (ventana → `ajustes.yaml`, clave `porton`).
+  Puro (sólo numpy), probado en `tests/test_porton.py`. `MotorVarias(porton=...)` lo llama en `analizar`.
+- `vigilancia/demo_porton.py`: demo del aviso (patio con el gato en el riel + calle con autos dibujados, sin matrícula).
 - `vigilancia/alertas.py`: foto de evidencia, Telegram (`sendPhoto` con leyenda; si falla, `sendMessage`) y notificación de Windows. Probado con Telegram simulado en `tests/test_alertas.py`.
 - `vigilancia/zonas.py`: herramienta para dibujar el patio y el portón.
 - `vigilancia/configuracion.py`: `config.yaml` (parámetros) y `Almacen`: cámaras, zonas y Telegram en `%APPDATA%\Vigilancia` (o `VIGILANCIA_DATOS`), más la cámara opcional del `.env`.
@@ -146,5 +152,19 @@ afuera o deja de verse en el patio.
 - **numpy fijado en 2.4.x**: numpy 2.5 exige Python 3.12 y la app usa 3.11 (PR #5 de Dependabot
   falló al instalar). `dependabot.yml` ignora `numpy >=2.5`; al pasar a Python 3.12, sacar esa regla.
 
+- **Aviso al llegar en auto** (fase 1, sin hardware nuevo; la app no controla el portón ni lee
+  matrículas): zonas `riel` y `llegada` opcionales en el mismo YAML de zonas (las viejas siguen
+  andando). El riel se recorta (más alto arriba: un gato sentado sobresale) y se parte en hasta
+  3 tramos cuadrados: medido en la cámara real con el recorte del gato, 80 px de alto se ve 5/5
+  (con el recorte entero, 100 px se veía 2/5). Se analiza como mucho 1 vez por segundo (2,5
+  núcleos en vez de 1,9). **Ante la duda nunca "libre"**: cámara del riel caída, imagen oscura o
+  sin contraste, confianza entre 0,12 y la sensibilidad, o menos de 3 imágenes claras → DUDA.
+  Los vehículos que ya estaban al arrancar no avisan. En la cámara de llegada una sola pasada
+  del detector da gatos y vehículos (`DetectorGatos.detectar_clases`).
+- La demo del portón usa autos dibujados con OpenCV y sombreado (planos no los detecta): de
+  ~300 px de largo dan 83-89 %.
+
 ## Pendientes
+- Aviso de llegada: medir con el gato real acostado en el riel, de día y de noche (hasta ahora
+  sólo con el recorte pegado). Ver si los autos se detectan a través de las rejas del portón.
 - Si hay falsos avisos de noche, evaluar subir `confianza_minima` o usar el flujo principal.
