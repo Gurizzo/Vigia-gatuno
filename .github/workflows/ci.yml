@@ -25,7 +25,7 @@ jobs:
 
       - name: Cache del modelo YOLOX
         id: cache-modelo
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: modelos/yolox_s.onnx
           key: yolox-s-c5c2d13e59ae883e
