@@ -205,7 +205,10 @@ class Visor:
         imagen = fuente.imagen()
         if imagen is None:
             lienzo = np.full((alto, ancho, 3), FONDO, np.uint8)
-            texto_con_borde(lienzo, f"{fuente.nombre}: conectando...", (10, 30))
+            estado = fuente.obtener_estado()
+            caida = estado and estado.vigente() and not estado.conectada
+            texto_con_borde(lienzo, f"{fuente.nombre}: "
+                            f"{'sin imagen (reconectando)' if caida else 'conectando...'}", (10, 30))
             return lienzo
         alto_img, ancho_img = imagen.shape[:2]
         if self.modo == "100" and not chico:
@@ -220,6 +223,8 @@ class Visor:
         if estado and estado.vigente(ahora):
             dibujar_detecciones_en_vista(lienzo, t, estado.detecciones_vigentes(ahora))
             linea = f"gato: {estado.lado or 'sin ver'}{' (armado)' if estado.armado else ''}"
+            if not estado.conectada:
+                linea = "vigilancia sin imagen de esta camara (reconectando)"
             if estado.ultimo_aviso and ahora - estado.momento_aviso < 8:
                 cv2.rectangle(lienzo, (0, alto - 40), (ancho, alto), ROJO, -1)
                 texto_con_borde(lienzo, estado.ultimo_aviso, (10, alto - 13), 0.7)
@@ -313,7 +318,8 @@ def main() -> None:
     liviano = argumentos.calidad == "liviana"
     fuentes = []
     for camara in camaras:
-        lector = LectorCamara(almacen.url_rtsp(camara, liviano), camara.transporte).iniciar()
+        lector = LectorCamara(almacen.url_rtsp(camara, liviano), camara.transporte,
+                              f"visor {camara.nombre}").iniciar()
         fuentes.append(Fuente(camara.nombre, lector, almacen.cargar_zonas(camara.id),
                               estado_desde_archivo(almacen, camara.id), lector.detener))
     print(f"Visor abierto ({len(fuentes)} cámara(s), calidad {argumentos.calidad}).")

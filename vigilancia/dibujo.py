@@ -89,5 +89,12 @@ def dibujar_detecciones_en_vista(lienzo: np.ndarray, t, detecciones) -> None:
 def texto_con_borde(lienzo: np.ndarray, texto: str, origen: tuple[int, int],
                     tamanio: float = 0.6, color=BLANCO) -> None:
     texto = sin_tildes(texto)
-    cv2.putText(lienzo, texto, origen, cv2.FONT_HERSHEY_SIMPLEX, tamanio, (0, 0, 0), 4, cv2.LINE_AA)
+    # El borde se hace con el mismo grosor corrido unos píxeles: en OpenCV 5 un grosor mayor
+    # también ensancha las letras y el borde quedaba desfasado del texto.
+    x, y = origen
+    for dx in (-2, -1, 0, 1, 2):
+        for dy in (-2, -1, 0, 1, 2):
+            if dx or dy:
+                cv2.putText(lienzo, texto, (x + dx, y + dy), cv2.FONT_HERSHEY_SIMPLEX, tamanio,
+                            (0, 0, 0), 1, cv2.LINE_AA)
     cv2.putText(lienzo, texto, origen, cv2.FONT_HERSHEY_SIMPLEX, tamanio, color, 1, cv2.LINE_AA)

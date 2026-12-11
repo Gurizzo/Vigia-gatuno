@@ -4,7 +4,7 @@
   .venv\\Scripts\\python empaquetado\\armar_release.py 1.0.0
 
 Deja dist\\VigiaGatuno-v<versión>-win64.zip. No mete nada del usuario: ni %APPDATA%, ni .env,
-ni capturas; sólo el código, config.yaml, el modelo YOLOX y la foto CC0 del gato.
+ni capturas; sólo el código, config.yaml, el modelo YOLOX, las fotos de gato de la demo y el logo.
 """
 
 from __future__ import annotations
@@ -25,34 +25,38 @@ PAQUETES = ["opencv-python", "numpy", "PyYAML", "python-dotenv", "requests", "tz
 NOMBRE_LICENCIA = re.compile(r"(licen[cs]e|copying|notice|authors)", re.I)
 
 BAT_DEMO = """@echo off
-rem Abre el modo demo: camara simulada, sin camara real ni Telegram.
+rem Abre el modo demo: 2 camaras simuladas, sin camaras reales ni Telegram.
 start "" "%~dp0VigiaGatuno.exe" --modulo vigilancia.demo
 """
 
 LEEME = """Vigía gatuno {version} - Windows de 64 bits
 =========================================
 
-Avisa por Telegram cuando el gato sale del patio, mirando una cámara IP de la red local.
+Avisa por Telegram cuando el gato sale del patio, mirando las cámaras IP de la red local
+(todas a la vez).
 La detección corre en la PC (YOLOX + OpenCV); no se manda ninguna imagen a internet salvo
 la foto del aviso a tu propio bot de Telegram.
 
 PROBARLA SIN CÁMARA
   Doble clic en "Probar con camara simulada.bat" (o, en la ventana, el botón
-  "Probar con cámara simulada"). Se ve un patio dibujado y un gato que cruza el portón;
-  el detector corre de verdad sobre esa escena. No usa cámara ni Telegram.
+  "Probar con cámara simulada"). Se ven dos cámaras simuladas (patios dibujados) y en cada
+  una un gato que cruza el portón; el detector corre de verdad sobre esas escenas y cada
+  aviso dice en qué cámara fue. No usa cámaras reales ni Telegram. El gato de la segunda
+  cámara es el gato del autor, usado con su permiso.
 
-USARLA CON TU CÁMARA
+USARLA CON TUS CÁMARAS
   1. Doble clic en VigiaGatuno.exe.
   2. "Buscar cámaras…" o "Agregar…", y cargar usuario y contraseña de la cámara.
      Las contraseñas y el token quedan en el Administrador de credenciales de Windows;
      la configuración, en %APPDATA%\\Vigilancia (no en esta carpeta).
-  3. "Dibujar zonas": el patio y la línea del portón.
+  3. "Dibujar zonas" de cada cámara: el patio y la línea del portón.
   4. Bot de Telegram: token y chat ID, y "Probar aviso".
-  5. "▶ Vigilar". "Ver en vivo" / "Ver todas" muestran la imagen.
+  5. "▶ Vigilar" vigila a la vez todas las cámaras marcadas ("Vigilar sí/no" elige cuáles).
+     "Ver en vivo" / "Ver todas" muestran la imagen.
 
 REQUISITOS
   Windows 10 u 11 de 64 bits. No hace falta instalar Python.
-  Una cámara con RTSP (probada con XiongMai / XMEye; hay rutas para Hikvision y Dahua).
+  Cámaras con RTSP (probadas con XiongMai / XMEye; hay rutas para Hikvision y Dahua).
   La primera vez Windows puede preguntar por el firewall al buscar cámaras.
   Windows SmartScreen puede avisar porque el ejecutable no está firmado:
   "Más información" > "Ejecutar de todas formas".
@@ -63,6 +67,7 @@ LICENCIAS
   OpenCV: Apache-2.0. NumPy: BSD. PyYAML: MIT. requests: Apache-2.0. keyring: MIT.
   python-dotenv: BSD. tzdata: Apache-2.0. Python: PSF.
   Foto del gato "Chelsea" (datos de ejemplo de scikit-image): CC0, de Stefan van der Walt.
+  Gato de la segunda cámara de la demo y logo: del autor (MIT, como la app).
   Ejecutable armado con PyInstaller (GPL con excepción que permite distribuirlo).
   Los textos completos están en la carpeta "licencias".
 
@@ -79,6 +84,8 @@ TERCEROS = """Componentes de terceros incluidos en este ejecutable
 - Foto "Chelsea" (_internal/vigilancia/recursos/gato_cc0.png), de los datos de ejemplo de
   scikit-image: CC0 1.0 (dominio público), de Stefan van der Walt.
   https://creativecommons.org/publicdomain/zero/1.0/
+- El gato de la segunda cámara de la demo (gato_autor.png) y el logo son del autor de la app,
+  con la misma licencia MIT.
 - Python {python}: licencia PSF (python/LICENSE.txt).
 - PyInstaller: GPL 2.0 o posterior con una excepción que permite distribuir el ejecutable
   generado bajo cualquier licencia. https://pyinstaller.org/en/stable/license.html

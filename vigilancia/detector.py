@@ -5,6 +5,8 @@ Corre local, en el procesador, con el módulo DNN de OpenCV. Clase COCO 15 = "ca
 
 from __future__ import annotations
 
+import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,6 +50,36 @@ class DetectorGatos:
             estrides.append(np.full((lado * lado, 1), estride))
         return (np.concatenate(grillas).astype(np.float32),
                 np.concatenate(estrides).astype(np.float32))
+
+    def medir(self, veces: int = 2) -> float:
+        """Segundos que tarda una detección (con una imagen inventada del tamaño de la cámara)."""
+        imagen = np.full((1296, 2304, 3), 114, np.uint8)
+        self.detectar(imagen)  # la primera siempre tarda más
+        inicio = time.perf_counter()
+        for _ in range(veces):
+            self.detectar(imagen)
+        return (time.perf_counter() - inicio) / veces
+
+    def ajustar_hilos(self, detecciones_por_segundo: float, hilos: int = 0,
+                      ocupacion: float = 0.6) -> tuple[int, float]:
+        """Elige cuántos hilos usa el detector. Devuelve (hilos, segundos por detección).
+
+        Más hilos detectan más rápido pero gastan más procesador en total (medido en una PC
+        de 16 hilos: 1 hilo = 317 ms y 0,33 s de CPU; 16 hilos = 51 ms y 0,72 s de CPU). Por eso
+        se usan los menos hilos que alcanzan para analizar todas las cámaras a su ritmo,
+        dejando el detector ocupado como mucho `ocupacion` del tiempo. hilos > 0 lo fija a mano.
+        """
+        if hilos > 0:
+            cv2.setNumThreads(hilos)
+            return hilos, self.medir(1)
+        maximo = os.cpu_count() or 4
+        candidatos = sorted({h for h in (2, 4, 6, 8, 12, 16) if h < maximo} | {maximo})
+        for candidato in candidatos:
+            cv2.setNumThreads(candidato)
+            segundos = self.medir()
+            if segundos * detecciones_por_segundo <= ocupacion:
+                return candidato, segundos
+        return candidatos[-1], segundos
 
     def detectar(self, imagen_bgr: np.ndarray) -> list[Deteccion]:
         alto, ancho = imagen_bgr.shape[:2]

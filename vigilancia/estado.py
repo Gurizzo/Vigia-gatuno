@@ -28,6 +28,7 @@ class EstadoMotor:
     detecciones: list[tuple[float, float, float, float, float]] = field(default_factory=list)
     ultimo_aviso: str = ""
     momento_aviso: float = 0.0
+    conectada: bool = True   # False = el motor no está recibiendo imagen de esta cámara
 
     def vigente(self, ahora: float | None = None) -> bool:
         return (ahora or time.time()) - self.momento < VIGENCIA_MOTOR

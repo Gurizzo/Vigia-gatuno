@@ -5,7 +5,12 @@
 detector:
   modelo: modelos/yolox_s.onnx
   confianza_minima: 0.35
-  imagenes_por_segundo: 3   # cuántas imágenes por segundo se analizan
+  # Imágenes por segundo que se analizan DE CADA cámara. Todas comparten un solo detector:
+  # si el procesador no da abasto, bajar este número (ver «Rendimiento» en el README).
+  imagenes_por_segundo: 3
+  # Hilos del detector. 0 = automático: los menos que alcanzan para todas las cámaras
+  # (más hilos detectan más rápido, pero gastan más procesador en total).
+  hilos: 0
 
 seguimiento:
   segundos_ausencia: 60     # aviso si el gato no se ve en el patio durante este tiempo
@@ -17,3 +22,4 @@ seguimiento:
 alertas:
   telegram: true
   windows: true
+  minutos_camara_caida: 5   # avisar (una sola vez) si una cámara queda sin imagen este tiempo

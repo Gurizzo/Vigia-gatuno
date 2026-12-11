@@ -119,6 +119,13 @@ class MonitorGato:
     def armado(self) -> bool:
         return self._visto_en_patio_en is not None
 
+    def descontar_pausa(self, segundos: float) -> None:
+        """La cámara estuvo sin imagen: ese rato no cuenta como «sin ver al gato»."""
+        if self._visto_en_patio_en is not None:
+            self._visto_en_patio_en += segundos
+        for pista in self._pistas:
+            pista.ultima_vez += segundos
+
     # --- lógica principal ---------------------------------------------------------------
     def actualizar(self, tiempo: float, puntos: list[Punto]) -> list[Evento]:
         eventos: list[Evento] = []

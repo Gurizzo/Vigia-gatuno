@@ -10,6 +10,8 @@ datos = [
     (str(RAIZ / "config.yaml"), "."),
     (str(RAIZ / "modelos" / "yolox_s.onnx"), "modelos"),
     (str(RAIZ / "vigilancia" / "recursos" / "gato_cc0.png"), "vigilancia/recursos"),
+    (str(RAIZ / "vigilancia" / "recursos" / "gato_autor.png"), "vigilancia/recursos"),
+    (str(RAIZ / "vigilancia" / "recursos" / "logo.png"), "vigilancia/recursos"),
     *collect_data_files("tzdata"),
 ]
 
@@ -22,5 +24,5 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="VigiaGatuno", console=False,
-          upx=False)
+          upx=False, icon=str(RAIZ / "empaquetado" / "vigia_gatuno.ico"))
 coleccion = COLLECT(exe, a.binaries, a.datas, name="VigiaGatuno", upx=False)

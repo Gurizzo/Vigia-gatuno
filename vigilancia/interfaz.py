@@ -3,8 +3,10 @@
 Uso:  python -m vigilancia.interfaz   (o doble clic en Vigilancia.bat)
 
 Se eligió Tkinter porque viene con Python (no hay que instalar nada más) y no abre ningún
-puerto de red, a diferencia de una web local. Cada cámara se vigila en un proceso aparte
-(python -m vigilancia --camara ID), así una cámara que se cuelga no traba la ventana.
+puerto de red, a diferencia de una web local. La vigilancia corre en un proceso aparte
+(python -m vigilancia), que mira todas las cámaras marcadas con un solo detector; así la
+ventana nunca se traba. La ventana lee el estado que publica ese proceso (estado.py) para
+mostrar qué ve en cada cámara.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from .alertas import AvisoTelegram, armar_leyenda, guardar_evidencia, imagen_de_
 from .camara import capturar_una_imagen
 from .dibujo import dibujar_zonas
 from .descubrimiento import CamaraEncontrada, ErrorOnvif, buscar_camaras, obtener_url_stream
+from .estado import leer_estado
 from .configuracion import (CONGELADO, RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen, Camara,
                             validar_camara)
 
@@ -91,6 +94,8 @@ class ProcesoMotor:
 
     def _leer(self, salida: queue.Queue, etiqueta: str) -> None:
         for linea in self.proceso.stdout:
+            if linea.startswith(("[ WARN:", "[ INFO:")):
+                continue  # avisos internos de OpenCV (p. ej. el tiempo máximo de conexión)
             salida.put(f"[{etiqueta}] {linea.rstrip()}")
         salida.put(None)  # avisa que terminó, para refrescar la lista
 
@@ -154,9 +159,12 @@ class DialogoCamara(tk.Toplevel):
         fila(7, "Ruta del video", "ruta", ruta_actual)
         ttk.Label(marco, text="{usuario} y {clave} se reemplazan solos; si no están, van en la URL.",
                   foreground="gray").grid(row=8, column=1, sticky="w")
+        self.vigilar = tk.BooleanVar(value=c.vigilar if c else True)
+        ttk.Checkbutton(marco, text="Vigilar esta cámara (entra en «▶ Vigilar»)",
+                        variable=self.vigilar).grid(row=9, column=1, sticky="w", pady=(6, 0))
 
         botones = ttk.Frame(marco)
-        botones.grid(row=9, column=0, columnspan=2, pady=(12, 0), sticky="e")
+        botones.grid(row=10, column=0, columnspan=2, pady=(12, 0), sticky="e")
         self.boton_onvif = ttk.Button(botones, text="Detectar ruta (ONVIF)", command=self._detectar_ruta)
         if s and s.onvif:
             self.boton_onvif.pack(side="left", padx=4)
@@ -165,7 +173,7 @@ class DialogoCamara(tk.Toplevel):
         ttk.Button(botones, text="Guardar", command=self._guardar).pack(side="left", padx=4)
         ttk.Button(botones, text="Cancelar", command=self.destroy).pack(side="left", padx=4)
         self.estado = ttk.Label(marco, text="")
-        self.estado.grid(row=10, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self.estado.grid(row=11, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.grab_set()
 
     def _cambio_tipo(self, _evento=None) -> None:
@@ -181,7 +189,7 @@ class DialogoCamara(tk.Toplevel):
         id_camara = self.camara.id if self.camara else self.almacen.nuevo_id(valores["nombre"])
         camara = Camara(id=id_camara, nombre=valores["nombre"], ip=valores["ip"],
                         puerto=int(valores["puerto"]), usuario=valores["usuario"],
-                        ruta=valores["ruta"] or "/")
+                        ruta=valores["ruta"] or "/", vigilar=self.vigilar.get())
         clave = self.campos["clave"].get()  # sin strip: la clave puede tener espacios
         return camara, (clave if clave else None)
 
@@ -323,9 +331,14 @@ class VentanaPrincipal(tk.Tk):
         super().__init__()
         self.title("Vigilancia")
         self.minsize(640, 520)
+        logo = RAIZ / "vigilancia" / "recursos" / "logo.png"
+        if logo.exists():
+            self._logo = tk.PhotoImage(file=str(logo))  # se guarda para que no se borre
+            self.iconphoto(True, self._logo)
         self.almacen = Almacen()
         self.salida: queue.Queue = queue.Queue()
-        self.vigilancias: dict[str, ProcesoMotor] = {}
+        self.vigilancia: ProcesoMotor | None = None   # un solo proceso para todas las cámaras
+        self.vigiladas: set[str] = set()               # ids que está mirando ese proceso
         self.proceso_zonas: ProcesoMotor | None = None
         self.visores: list[ProcesoMotor] = []
 
@@ -335,16 +348,13 @@ class VentanaPrincipal(tk.Tk):
         # --- cámaras ---
         cuadro = ttk.LabelFrame(marco, text="Cámaras", padding=8)
         cuadro.pack(fill="both", expand=True)
-        self.lista = ttk.Treeview(cuadro, columns=("ip", "zonas", "estado"), height=5,
-                                  selectmode="browse")
-        self.lista.heading("#0", text="Nombre")
-        self.lista.heading("ip", text="IP")
-        self.lista.heading("zonas", text="Zonas")
-        self.lista.heading("estado", text="Estado")
-        self.lista.column("#0", width=180)
-        self.lista.column("ip", width=120)
-        self.lista.column("zonas", width=80, anchor="center")
-        self.lista.column("estado", width=110, anchor="center")
+        self.lista = ttk.Treeview(cuadro, columns=("ip", "zonas", "vigilar", "estado", "gato"),
+                                  height=5, selectmode="browse")
+        for columna, texto, ancho in (("#0", "Nombre", 170), ("ip", "IP", 110),
+                                      ("zonas", "Zonas", 60), ("vigilar", "Vigilar", 60),
+                                      ("estado", "Estado", 100), ("gato", "Gato", 130)):
+            self.lista.heading(columna, text=texto)
+            self.lista.column(columna, width=ancho, anchor="w" if columna in ("#0", "ip") else "center")
         self.lista.pack(fill="both", expand=True)
         self.lista.bind("<Double-1>", lambda _e: self._editar())
 
@@ -360,6 +370,7 @@ class VentanaPrincipal(tk.Tk):
         fila2.pack(fill="x", pady=(6, 0))
         ttk.Button(fila2, text="▶ Vigilar", command=self._vigilar).pack(side="left")
         ttk.Button(fila2, text="■ Detener", command=self._detener).pack(side="left", padx=4)
+        ttk.Button(fila2, text="Vigilar sí/no", command=self._alternar_vigilar).pack(side="left")
         ttk.Button(fila2, text="Ver en vivo", command=self._ver_en_vivo).pack(side="left", padx=(8, 0))
         ttk.Button(fila2, text="Ver todas", command=self._ver_todas).pack(side="left", padx=4)
         ttk.Button(fila2, text="Abrir evidencias", command=self._abrir_evidencias).pack(side="right")
@@ -396,6 +407,7 @@ class VentanaPrincipal(tk.Tk):
         self._refrescar_lista()
         self.protocol("WM_DELETE_WINDOW", self._cerrar)
         self.after(300, self._leer_salida)
+        self.after(1000, self._refrescar_estados)
         if not self.almacen.listar():
             self._registrar("No hay cámaras todavía: tocá «Buscar cámaras…» para encontrarlas en la red.")
 
@@ -421,16 +433,39 @@ class VentanaPrincipal(tk.Tk):
             self._refrescar_lista()
         self.after(300, self._leer_salida)
 
+    @property
+    def vigilando(self) -> bool:
+        return bool(self.vigilancia and self.vigilancia.activo)
+
+    def _estado_de(self, id_camara: str) -> tuple[str, str]:
+        """(estado, gato) de una cámara, según lo que publica el proceso de vigilancia."""
+        if not self.vigilando or id_camara not in self.vigiladas:
+            return "Detenida", ""
+        estado = leer_estado(self.almacen.archivo_estado(id_camara))
+        if not estado or not estado.vigente():
+            return "Conectando…", ""
+        if not estado.conectada:
+            return "Sin imagen", ""
+        gato = (estado.lado or "sin ver") + (" (armado)" if estado.armado else "")
+        return "Vigilando", gato
+
+    def _refrescar_estados(self) -> None:
+        """Cada segundo: estado y lado del gato de cada cámara."""
+        for id_camara in self.lista.get_children():
+            estado, gato = self._estado_de(id_camara)
+            self.lista.set(id_camara, "estado", estado)
+            self.lista.set(id_camara, "gato", gato)
+        self.after(1000, self._refrescar_estados)
+
     def _refrescar_lista(self) -> None:
         seleccion = self.lista.selection()
         self.lista.delete(*self.lista.get_children())
         for camara in self.almacen.listar():
-            proceso = self.vigilancias.get(camara.id)
-            estado = "Vigilando" if proceso and proceso.activo else "Detenida"
             zonas = "Sí" if self.almacen.tiene_zonas(camara.id) else "Faltan"
             nombre = camara.nombre + (" (.env)" if camara.origen == "env" else "")
             self.lista.insert("", "end", iid=camara.id, text=nombre,
-                              values=(camara.ip, zonas, estado))
+                              values=(camara.ip, zonas, "Sí" if camara.vigilar else "No",
+                                      *self._estado_de(camara.id)))
         if seleccion and self.lista.exists(seleccion[0]):
             self.lista.selection_set(seleccion[0])
         elif self.lista.get_children():
@@ -463,6 +498,7 @@ class VentanaPrincipal(tk.Tk):
         self.wait_window(dialogo)
         if dialogo.guardada:
             self._refrescar_lista()
+            self._reiniciar_si_cambia()
 
     def _borrar(self) -> None:
         camara = self._seleccionada()
@@ -470,9 +506,9 @@ class VentanaPrincipal(tk.Tk):
             return
         if messagebox.askyesno("Borrar cámara", f"¿Borrar «{camara.nombre}», su contraseña "
                                "guardada y sus zonas?", parent=self):
-            self._detener_camara(camara.id)
             self.almacen.borrar_camara(camara.id)
             self._refrescar_lista()
+            self._reiniciar_si_cambia()
 
     def _probar(self) -> None:
         camara = self._seleccionada()
@@ -503,19 +539,47 @@ class VentanaPrincipal(tk.Tk):
         self.proceso_zonas = ProcesoMotor(["-m", "vigilancia.zonas", "--camara", camara.id],
                                           self.salida, "zonas")
 
+    def _para_vigilar(self) -> list[Camara]:
+        return [c for c in self.almacen.listar() if c.vigilar and self.almacen.tiene_zonas(c.id)]
+
     def _vigilar(self) -> None:
+        """Un solo proceso vigila todas las cámaras marcadas, con un solo detector."""
+        if self.vigilando:
+            self._registrar("Ya está vigilando. Para cambiar las cámaras, marcalas con «Vigilar sí/no».")
+            return
+        camaras = self._para_vigilar()
+        if not camaras:
+            messagebox.showwarning("Vigilancia", "No hay cámaras para vigilar: marcá «Vigilar: Sí» y "
+                                   "dibujá sus zonas.", parent=self)
+            return
+        sin_zonas = [c.nombre for c in self.almacen.listar()
+                     if c.vigilar and not self.almacen.tiene_zonas(c.id)]
+        if sin_zonas:
+            self._registrar(f"Sin zonas, no se vigilan: {', '.join(sin_zonas)}.")
+        self.vigiladas = {c.id for c in camaras}
+        self.vigilancia = ProcesoMotor(["-m", "vigilancia"], self.salida, "vigilancia")
+        self._registrar(f"Vigilando {len(camaras)} cámara(s): {', '.join(c.nombre for c in camaras)}.")
+        self._refrescar_lista()
+
+    def _reiniciar_si_cambia(self) -> None:
+        """Si cambió qué cámaras hay que vigilar, reinicia la vigilancia para tomarlo."""
+        if self.vigilando and {c.id for c in self._para_vigilar()} != self.vigiladas:
+            self._registrar("Cambiaron las cámaras a vigilar: reinicio la vigilancia.")
+            self._detener_vigilancia()
+            self.after(1500, self._vigilar)
+
+    def _alternar_vigilar(self) -> None:
         camara = self._seleccionada()
         if not camara:
             return
-        if not self.almacen.tiene_zonas(camara.id):
-            messagebox.showwarning("Vigilancia", "Primero dibujá las zonas de esta cámara.", parent=self)
+        if camara.origen == "env":
+            messagebox.showinfo("Vigilancia", "La cámara del .env siempre se vigila.", parent=self)
             return
-        actual = self.vigilancias.get(camara.id)
-        if actual and actual.activo:
-            return
-        argumentos = ["-m", "vigilancia", "--camara", camara.id]
-        self.vigilancias[camara.id] = ProcesoMotor(argumentos, self.salida, camara.nombre)
+        camara.vigilar = not camara.vigilar
+        self.almacen.guardar_camara(camara)
+        self._registrar(f"«{camara.nombre}»: vigilar {'sí' if camara.vigilar else 'no'}.")
         self._refrescar_lista()
+        self._reiniciar_si_cambia()
 
     def _ver_en_vivo(self) -> None:
         """Visor aparte: se puede abrir y cerrar sin cortar la vigilancia."""
@@ -529,21 +593,25 @@ class VentanaPrincipal(tk.Tk):
             return
         self.visores.append(ProcesoMotor(["-m", "vigilancia.visor", "--todas"], self.salida, "visor"))
 
-    def _detener_camara(self, id_camara: str) -> None:
-        proceso = self.vigilancias.pop(id_camara, None)
-        if proceso:
-            proceso.detener()
+    def _detener_vigilancia(self) -> None:
+        if self.vigilancia:
+            self.vigilancia.detener()
+            try:
+                self.vigilancia.proceso.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.vigilancia.proceso.kill()
+        self.vigilancia = None
+        self.vigiladas = set()
 
     def _detener(self) -> None:
-        camara = self._seleccionada()
-        if camara:
-            self._detener_camara(camara.id)
-            self._registrar(f"Vigilancia de «{camara.nombre}» detenida.")
-            self.after(500, self._refrescar_lista)
+        if self.vigilando:
+            self._detener_vigilancia()
+            self._registrar("Vigilancia detenida.")
+        self.after(500, self._refrescar_lista)
 
     def _demo(self) -> None:
         """Demo con una escena inventada: no usa la cámara ni manda nada a Telegram."""
-        self._registrar("Abriendo el modo demo (escena inventada, sin cámara).")
+        self._registrar("Abriendo el modo demo: 2 cámaras simuladas (escenas inventadas, sin cámara).")
         ProcesoMotor(["-m", "vigilancia.demo"], self.salida, "demo")
 
     def _abrir_evidencias(self) -> None:
@@ -618,12 +686,11 @@ class VentanaPrincipal(tk.Tk):
                 "revisar token y chat ID."))
 
     def _cerrar(self) -> None:
-        activas = [p for p in self.vigilancias.values() if p.activo]
-        if activas and not messagebox.askyesno(
+        if self.vigilando and not messagebox.askyesno(
                 "Salir", "Hay cámaras vigilando. Si cerrás, se detienen. ¿Salir igual?", parent=self):
             return
-        for proceso in self.vigilancias.values():
-            proceso.detener()
+        if self.vigilancia:
+            self.vigilancia.detener()
         if self.proceso_zonas:
             self.proceso_zonas.detener()
         for visor in self.visores:
