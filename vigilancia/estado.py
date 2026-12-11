@@ -29,6 +29,7 @@ class EstadoMotor:
     ultimo_aviso: str = ""
     momento_aviso: float = 0.0
     conectada: bool = True   # False = el motor no está recibiendo imagen de esta cámara
+    riel: str = ""           # cámara del riel: libre, gato o duda (aviso de llegada)
 
     def vigente(self, ahora: float | None = None) -> bool:
         return (ahora or time.time()) - self.momento < VIGENCIA_MOTOR

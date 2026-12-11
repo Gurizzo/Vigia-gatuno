@@ -20,6 +20,7 @@ from typing import Callable, Protocol
 import numpy as np
 
 from .estado import EstadoMotor, escribir_estado, normalizar
+from .porton import CLASE_GATO, CLASES_VEHICULO, LLEGADA, VigiaPorton
 from .seguimiento import Evento, MonitorGato, Zonas
 
 CAMARA_CAIDA = "camara_caida"
@@ -62,7 +63,8 @@ class MotorVarias:
     def __init__(self, camaras: list[CamaraVigilada], detector, imagenes_por_segundo: float,
                  segundos_imagen_vieja: float = 10.0, minutos_aviso_caida: float = 5.0,
                  reloj: Callable[[], float] = time.time,
-                 registrar: Callable[[str], None] = print) -> None:
+                 registrar: Callable[[str], None] = print,
+                 porton: VigiaPorton | None = None) -> None:
         if not camaras:
             raise ValueError("No hay cámaras para vigilar.")
         self.camaras = camaras
@@ -72,6 +74,7 @@ class MotorVarias:
         self.segundos_aviso_caida = minutos_aviso_caida * 60
         self.reloj = reloj
         self.registrar = registrar
+        self.porton = porton  # aviso de llegada al portón (opcional, ver porton.py)
         inicio = reloj()
         for camara in camaras:
             camara.sin_imagen_desde = inicio  # hasta que llegue la primera imagen
@@ -143,7 +146,18 @@ class MotorVarias:
         camara.momento_anterior = momento
         camara.analizadas += 1
         alto, ancho = imagen.shape[:2]
-        detecciones = self.detector.detectar(imagen)
+        porton = self.porton
+        es_llegada = porton is not None and camara.id == porton.parametros.camara_llegada
+        vehiculos = None
+        if es_llegada:
+            # Una sola pasada del detector para los gatos y los vehículos de esta cámara.
+            confianza = getattr(self.detector, "confianza_minima", 0.35)
+            resultado = self.detector.detectar_clases(imagen, porton.minimos_llegada(confianza))
+            detecciones = resultado[CLASE_GATO]
+            vehiculos = [(CLASES_VEHICULO[clase], (d.x1 / ancho, d.y1 / alto, d.x2 / ancho, d.y2 / alto))
+                         for clase in CLASES_VEHICULO for d in resultado.get(clase, [])]
+        else:
+            detecciones = self.detector.detectar(imagen)
         puntos = [d.punto_de_apoyo(ancho, alto) for d in detecciones]
         eventos = camara.monitor.actualizar(momento, puntos)
         monitor = camara.monitor
@@ -158,8 +172,36 @@ class MotorVarias:
                 camara.avisar(evento.mensaje, evidencia, evento.tipo)
             camara.estado.ultimo_aviso = eventos[-1].mensaje
             camara.estado.momento_aviso = self.reloj()
+        if porton is not None:
+            self._analizar_porton(camara, imagen, momento, vehiculos, detecciones)
         self._publicar(camara)
         return eventos
+
+    # --- aviso de llegada al portón ---------------------------------------------------------
+    def camara_del_riel(self) -> CamaraVigilada | None:
+        if self.porton is None:
+            return None
+        return next((c for c in self.camaras if c.id == self.porton.parametros.camara_riel), None)
+
+    def _analizar_porton(self, camara: CamaraVigilada, imagen: np.ndarray, momento: float,
+                         vehiculos, detecciones) -> None:
+        porton = self.porton
+        if camara.id == porton.parametros.camara_riel:
+            porton.analizar_riel(self.detector, imagen, momento)
+            camara.estado.riel = porton.estado_riel(momento, True)[0]
+        if vehiculos is None:
+            return
+        riel = self.camara_del_riel()
+        aviso = porton.analizar_llegada(momento, vehiculos, riel is not None and riel.con_imagen)
+        if aviso is None:
+            return
+        foto = aviso.foto
+        if foto is None:  # sin imagen del riel: se manda la de la llegada
+            foto = (camara.dibujar_evidencia(camara, imagen, detecciones)
+                    if camara.dibujar_evidencia else imagen)
+        camara.avisar(aviso.texto, foto, LLEGADA)
+        camara.estado.ultimo_aviso = aviso.texto
+        camara.estado.momento_aviso = self.reloj()
 
     def _publicar(self, camara: CamaraVigilada) -> None:
         if camara.archivo_estado:
@@ -167,8 +209,13 @@ class MotorVarias:
 
     @property
     def detecciones_por_segundo(self) -> float:
-        """Lo que se le pide al detector: imágenes por segundo de todas las cámaras juntas."""
-        return len(self.camaras) / self.intervalo
+        """Lo que se le pide al detector: imágenes por segundo de todas las cámaras juntas
+        (más el riel: hasta `tramos_maximos` pasadas por segundo en su cámara)."""
+        demanda = len(self.camaras) / self.intervalo
+        if self.camara_del_riel() is not None:
+            p = self.porton.parametros
+            demanda += p.tramos_maximos / p.segundos_entre_riel
+        return demanda
 
     def ajustar_detector(self, hilos: int = 0) -> None:
         """Elige los hilos del detector según cuántas cámaras hay (ver DetectorGatos)."""
