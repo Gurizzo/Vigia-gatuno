@@ -1,0 +1,63 @@
+"""Estado que publica el motor para que el visor lo dibuje sobre la imagen en vivo.
+
+El motor detecta sobre el flujo principal y escribe un JSON chico por cámara; el visor muestra
+el flujo liviano y lee ese JSON. Así se puede abrir y cerrar el visor sin cortar la vigilancia.
+Las coordenadas van normalizadas (0-1), así sirven para cualquier resolución.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .detector import Deteccion
+
+VIGENCIA_DETECCIONES = 1.5  # segundos: después ya no se dibujan los recuadros
+VIGENCIA_MOTOR = 5.0        # segundos sin novedades = el motor no está vigilando
+
+
+@dataclass
+class EstadoMotor:
+    momento: float = 0.0
+    lado: str = ""
+    armado: bool = False
+    # (x1, y1, x2, y2, confianza), normalizados
+    detecciones: list[tuple[float, float, float, float, float]] = field(default_factory=list)
+    ultimo_aviso: str = ""
+    momento_aviso: float = 0.0
+
+    def vigente(self, ahora: float | None = None) -> bool:
+        return (ahora or time.time()) - self.momento < VIGENCIA_MOTOR
+
+    def detecciones_vigentes(self, ahora: float | None = None):
+        if (ahora or time.time()) - self.momento > VIGENCIA_DETECCIONES:
+            return []
+        return self.detecciones
+
+
+def normalizar(detecciones: list[Deteccion], ancho: int, alto: int):
+    return [(d.x1 / ancho, d.y1 / alto, d.x2 / ancho, d.y2 / alto, d.confianza)
+            for d in detecciones]
+
+
+def escribir_estado(archivo: Path, estado: EstadoMotor) -> None:
+    """Escritura atómica: el visor nunca lee un archivo a medias."""
+    archivo.parent.mkdir(parents=True, exist_ok=True)
+    temporal = archivo.with_suffix(".tmp")
+    temporal.write_text(json.dumps(asdict(estado)), encoding="utf-8")
+    try:
+        os.replace(temporal, archivo)
+    except PermissionError:
+        pass  # el visor justo lo está leyendo: se escribe en la próxima vuelta
+
+
+def leer_estado(archivo: Path) -> EstadoMotor | None:
+    try:
+        datos = json.loads(archivo.read_text(encoding="utf-8"))
+        datos["detecciones"] = [tuple(d) for d in datos.get("detecciones", [])]
+        return EstadoMotor(**datos)
+    except (OSError, ValueError, TypeError):
+        return None
