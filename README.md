@@ -18,14 +18,20 @@ del patio**: cuando cruza la línea del portón hacia afuera o cuando hace un ra
 
 *Escena inventada (dibujada con OpenCV) y foto de gato CC0: la demo no muestra ninguna cámara real.*
 
-**Descarga:** el `.zip` del [último Release](../../releases/latest). Descomprimirlo y hacer doble
-clic en `Vigilancia.bat` (requiere [Python 3.11](https://www.python.org/downloads/) o más nuevo).
+**Descarga para Windows (64 bits):**
+[`VigiaGatuno-v1.0.0-win64.zip`](https://github.com/Gurizzo/Vigia-gatuno/releases/latest/download/VigiaGatuno-v1.0.0-win64.zip)
+(~100 MB, [todos los Releases](../../releases)). Trae un ejecutable autocontenido: **no hace
+falta instalar Python**. Descomprimirlo en cualquier carpeta y:
 
-**Probarla sin cámara:** en la ventana, botón **Modo demo**, o desde la terminal:
+- **Probarla sin cámara:** doble clic en **`Probar con camara simulada.bat`**, o abrir
+  `VigiaGatuno.exe` y tocar **Probar con cámara simulada**. No usa cámara ni Telegram.
+- **Usarla con tu cámara:** abrir `VigiaGatuno.exe` y seguir los pasos de
+  [Instalación y uso](#instalación-y-uso-sin-terminal). El zip no trae ninguna configuración:
+  las cámaras, contraseñas y el bot se cargan en la ventana.
 
-```powershell
-.venv\Scripts\python -m vigilancia.demo
-```
+Windows SmartScreen puede avisar porque el ejecutable no está firmado: "Más información" >
+"Ejecutar de todas formas". Desde el código fuente, la demo es
+`.venv\Scripts\python -m vigilancia.demo`.
 
 El modo demo es una **cámara simulada**: el video se genera por código (patio de adoquines, muro y
 portón de rejas dibujados con OpenCV) y el gato es una foto CC0 que recorre el patio y cruza el
@@ -50,7 +56,9 @@ manda nada a Telegram.
 
 ## Instalación y uso (sin terminal)
 
-Requiere Windows con [Python 3.11](https://www.python.org/downloads/) o más nuevo.
+Con el **ejecutable del Release** no hace falta Python: abrir `VigiaGatuno.exe` y seguir desde
+el paso 2. Desde el código fuente hace falta Windows con
+[Python 3.11](https://www.python.org/downloads/) o más nuevo.
 
 1. Doble clic en **`Vigilancia.bat`**. La primera vez prepara todo (instala las librerías y baja
    el modelo de ~35 MB); después abre la ventana directo.
@@ -164,6 +172,18 @@ Probada con una cámara **XiongMai (XMEye)**. En "Tipo de cámara" hay rutas lis
 Hikvision y Dahua/Imou; para otra marca se elige "Otra" y se escribe la ruta del video. Si la
 ruta tiene `{usuario}` y `{clave}` se reemplazan ahí; si no, van en la URL
 (`rtsp://usuario:clave@ip:puerto/ruta`).
+
+### Armar el ejecutable (Release)
+
+```powershell
+.venv\Scripts\python -m pip install -r empaquetado\requirements.txt
+.venv\Scripts\python empaquetado\armar_release.py 1.0.0
+```
+
+Deja `dist\VigiaGatuno-v1.0.0-win64.zip`, armado con PyInstaller (carpeta con
+`VigiaGatuno.exe`, sin consola). Incluye el modelo YOLOX, `config.yaml`, la foto CC0, el
+`.bat` de la demo, un `LEEME.txt` y la carpeta `licencias` con las licencias de cada
+componente. No incluye nada de `%APPDATA%\Vigilancia` ni del `.env`.
 
 ## Pruebas
 

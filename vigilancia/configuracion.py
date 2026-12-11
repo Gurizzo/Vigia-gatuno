@@ -11,6 +11,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
+import sys
 import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -22,7 +23,9 @@ from dotenv import load_dotenv
 from .secretos import borrar_secreto, enmascarar, guardar_secreto, obtener_secreto
 from .seguimiento import ParametrosSeguimiento, Zonas
 
-RAIZ = Path(__file__).resolve().parent.parent
+# En el ejecutable (PyInstaller) los datos (config.yaml, modelo) están en la carpeta _internal.
+CONGELADO = getattr(sys, "frozen", False)
+RAIZ = Path(sys._MEIPASS) if CONGELADO else Path(__file__).resolve().parent.parent
 ARCHIVO_CONFIG = RAIZ / "config.yaml"
 ID_CAMARA_ENV = "env"
 

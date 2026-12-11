@@ -17,3 +17,7 @@ modelos/*
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Empaquetado (PyInstaller)
+build/
+dist/
