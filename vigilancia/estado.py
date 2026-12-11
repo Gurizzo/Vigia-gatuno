@@ -29,6 +29,9 @@ class EstadoMotor:
     ultimo_aviso: str = ""
     momento_aviso: float = 0.0
     conectada: bool = True   # False = el motor no está recibiendo imagen de esta cámara
+    # Modo casa sola: personas vistas (x1, y1, x2, y2, confianza), normalizadas
+    personas: list[tuple[float, float, float, float, float]] = field(default_factory=list)
+    casa_sola: bool = False
 
     def vigente(self, ahora: float | None = None) -> bool:
         return (ahora or time.time()) - self.momento < VIGENCIA_MOTOR
@@ -38,10 +41,16 @@ class EstadoMotor:
             return []
         return self.detecciones
 
+    def personas_vigentes(self, ahora: float | None = None):
+        if (ahora or time.time()) - self.momento > VIGENCIA_DETECCIONES:
+            return []
+        return self.personas
+
 
 def normalizar(detecciones: list[Deteccion], ancho: int, alto: int):
-    return [(d.x1 / ancho, d.y1 / alto, d.x2 / ancho, d.y2 / alto, d.confianza)
-            for d in detecciones]
+    # float(): si llegan valores de numpy (float32), json.dumps no los acepta.
+    return [(float(d.x1 / ancho), float(d.y1 / alto), float(d.x2 / ancho), float(d.y2 / alto),
+             float(d.confianza)) for d in detecciones]
 
 
 def escribir_estado(archivo: Path, estado: EstadoMotor) -> None:
@@ -59,6 +68,7 @@ def leer_estado(archivo: Path) -> EstadoMotor | None:
     try:
         datos = json.loads(archivo.read_text(encoding="utf-8"))
         datos["detecciones"] = [tuple(d) for d in datos.get("detecciones", [])]
+        datos["personas"] = [tuple(d) for d in datos.get("personas", [])]
         return EstadoMotor(**datos)
     except (OSError, ValueError, TypeError):
         return None

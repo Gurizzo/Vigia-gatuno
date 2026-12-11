@@ -21,6 +21,7 @@ from urllib.parse import quote
 import yaml
 from dotenv import load_dotenv
 
+from .personas import ParametrosPersonas
 from .secretos import borrar_secreto, enmascarar, guardar_secreto, obtener_secreto
 from .seguimiento import ParametrosSeguimiento, Zonas
 
@@ -268,7 +269,8 @@ class Almacen:
             datos = yaml.safe_load(f)["zonas"]
         return Zonas(patio=[tuple(p) for p in datos["patio"]],
                      porton=(tuple(datos["porton"][0]), tuple(datos["porton"][1])),
-                     signo_afuera=int(datos["signo_afuera"]))
+                     signo_afuera=int(datos["signo_afuera"]),
+                     personas=[tuple(p) for p in datos.get("personas") or []])
 
     def guardar_zonas(self, id_camara: str, zonas: Zonas) -> None:
         archivo = self.archivo_zonas(id_camara)
@@ -278,6 +280,8 @@ class Almacen:
             "porton": [[round(x, 4), round(y, 4)] for x, y in zonas.porton],
             "signo_afuera": zonas.signo_afuera,
         }}
+        if zonas.personas:
+            datos["zonas"]["personas"] = [[round(x, 4), round(y, 4)] for x, y in zonas.personas]
         with open(archivo, "w", encoding="utf-8") as f:
             f.write("# Zonas dibujadas con la herramienta de zonas (coordenadas 0-1)\n")
             yaml.safe_dump(datos, f, allow_unicode=True, sort_keys=False)
@@ -295,6 +299,33 @@ class Almacen:
 
     def token_telegram(self) -> str:
         return (obtener_secreto("telegram") or os.environ.get("TELEGRAM_TOKEN", "")).strip()
+
+    def _escribir_ajustes(self, ajustes: dict) -> None:
+        with open(self._archivo_ajustes, "w", encoding="utf-8") as f:
+            yaml.safe_dump(ajustes, f, allow_unicode=True)
+
+    # modo casa sola
+    def casa_sola(self) -> ParametrosPersonas:
+        return ParametrosPersonas.desde_dict(self._leer_ajustes().get("casa_sola"))
+
+    def guardar_casa_sola(self, parametros: ParametrosPersonas) -> None:
+        ajustes = self._leer_ajustes()
+        ajustes["casa_sola"] = parametros.como_dict()
+        self._escribir_ajustes(ajustes)
+
+    def cambiar_casa_sola(self, activo: bool) -> ParametrosPersonas:
+        """Prende o apaga el modo casa sola sin tocar sus demás ajustes."""
+        parametros = self.casa_sola()
+        parametros.activo = activo
+        self.guardar_casa_sola(parametros)
+        return parametros
+
+    def momento_ajustes(self) -> float:
+        """Cuándo cambiaron los ajustes (para que el motor y la ventana se enteren)."""
+        try:
+            return self._archivo_ajustes.stat().st_mtime_ns / 1e9
+        except OSError:
+            return 0.0
 
     def ventana_visor(self) -> tuple[int, int, int, int] | None:
         """Posición y tamaño guardados de la ventana del visor (x, y, ancho, alto)."""

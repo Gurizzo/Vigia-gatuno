@@ -2,12 +2,16 @@
 
 Uso:  python -m vigilancia.zonas [--camara ID]                (saca una imagen de la cámara)
       python -m vigilancia.zonas --camara ID --imagen foto.jpg  (usa una imagen guardada)
+      python -m vigilancia.zonas --camara ID --personas         (zona del modo casa sola)
 
 Pasos en la ventana:
   1. Clic izquierdo para marcar los vértices del PATIO. Enter para cerrar el polígono.
   2. Dos clics para la LÍNEA DEL PORTÓN.
   3. Un clic del lado de AFUERA del portón.
   Z deshace el último punto, Esc sale sin guardar. Se guarda en %APPDATA%\\Vigilancia\\zonas.
+
+Con --personas se dibuja sólo la zona donde avisar si entra una persona (encima de las zonas
+que ya estaban): clics y Enter; N = toda la imagen. Sin esta zona se usa la del patio.
 """
 
 from __future__ import annotations
@@ -19,8 +23,10 @@ import cv2
 
 from .camara import capturar_una_imagen
 from .configuracion import Almacen, elegir_camara
-from .dibujo import ROJO, VERDE, AMARILLO, dibujar_texto, dibujar_zonas
+from .dibujo import (AMARILLO, MAGENTA, ROJO, VERDE, dibujar_texto, dibujar_zona_personas,
+                     dibujar_zonas)
 from .geometria import lado_de_linea
+from .personas import TODA_LA_IMAGEN
 from .seguimiento import Zonas
 
 VENTANA = "Vigilancia - dibujar zonas"
@@ -31,9 +37,14 @@ def main() -> None:
     analizador = argparse.ArgumentParser(prog="vigilancia.zonas")
     analizador.add_argument("--camara", help="id de la cámara")
     analizador.add_argument("--imagen", help="usar una imagen guardada en vez de la cámara")
+    analizador.add_argument("--personas", action="store_true",
+                            help="dibujar la zona del modo casa sola (aviso de personas)")
     argumentos = analizador.parse_args()
     almacen = Almacen()
     camara = elegir_camara(almacen, argumentos.camara)
+    zonas_previas = almacen.cargar_zonas(camara.id)
+    if argumentos.personas and zonas_previas is None:
+        raise SystemExit(f"«{camara.nombre}» no tiene zonas: dibujar primero el patio y el portón.")
     if argumentos.imagen:
         imagen = cv2.imread(argumentos.imagen)
         if imagen is None:
@@ -43,6 +54,11 @@ def main() -> None:
         imagen = capturar_una_imagen(almacen.url_rtsp(camara), camara.transporte)
         if imagen is None:
             raise SystemExit("No llegó imagen de la cámara. Revisar la IP, el usuario y la clave.")
+
+    if argumentos.personas:
+        dibujar_personas_zona(imagen, almacen, camara, zonas_previas)
+        cv2.destroyAllWindows()
+        return
 
     alto, ancho = imagen.shape[:2]
     patio: list[tuple[float, float]] = []
@@ -115,7 +131,9 @@ def main() -> None:
             elif etapa[0] == "listo":
                 a, b = porton
                 signo = 1 if lado_de_linea(afuera[0], a, b) > 0 else -1
-                zonas = Zonas(patio=patio, porton=(a, b), signo_afuera=signo)
+                # La zona de personas no cambia al redibujar el patio.
+                zonas = Zonas(patio=patio, porton=(a, b), signo_afuera=signo,
+                              personas=zonas_previas.personas if zonas_previas else [])
                 almacen.guardar_zonas(camara.id, zonas)
                 resultado = imagen.copy()
                 dibujar_zonas(resultado, zonas)
@@ -124,6 +142,52 @@ def main() -> None:
                 print(f"Zonas de '{camara.nombre}' guardadas.")
                 break
     cv2.destroyAllWindows()
+
+
+def dibujar_personas_zona(imagen, almacen: Almacen, camara, zonas: Zonas) -> None:
+    """Polígono del modo casa sola sobre las zonas que ya hay. Enter guarda, N = toda la imagen."""
+    alto, ancho = imagen.shape[:2]
+    fondo = imagen.copy()
+    dibujar_zonas(fondo, zonas)
+    puntos: list[tuple[float, float]] = []
+
+    def al_hacer_clic(evento, x, y, _banderas, _param):
+        if evento == cv2.EVENT_LBUTTONDOWN:
+            puntos.append((x / ancho, y / alto))
+
+    cv2.namedWindow(VENTANA, cv2.WINDOW_NORMAL)
+    cv2.resizeWindow(VENTANA, min(ancho, 1280), min(alto, 720))
+    cv2.setMouseCallback(VENTANA, al_hacer_clic)
+    while True:
+        vista = fondo.copy()
+        px = [(int(x * ancho), int(y * alto)) for x, y in puntos]
+        for i, p in enumerate(px):
+            cv2.circle(vista, p, 5, MAGENTA, -1)
+            if i:
+                cv2.line(vista, px[i - 1], p, MAGENTA, 2)
+        if len(px) > 2:
+            cv2.line(vista, px[-1], px[0], MAGENTA, 1)
+        dibujar_texto(vista, "Clics: zona donde avisar si entra una PERSONA. Enter guarda.")
+        dibujar_texto(vista, "Z deshace. N = toda la imagen (incluye la calle). Esc sale.", 1)
+        cv2.imshow(VENTANA, vista)
+        tecla = cv2.waitKey(30) & 0xFF
+        if tecla == 27 or cv2.getWindowProperty(VENTANA, cv2.WND_PROP_VISIBLE) < 1:
+            print("Salí sin guardar.")
+            return
+        if tecla in (ord("z"), ord("Z")) and puntos:
+            puntos.pop()
+        if tecla in (ord("n"), ord("N")):
+            puntos[:] = TODA_LA_IMAGEN
+        if tecla in (13, 10, ord("n"), ord("N")) and len(puntos) >= 3:
+            zonas.personas = list(puntos)
+            almacen.guardar_zonas(camara.id, zonas)
+            resultado = imagen.copy()
+            dibujar_zonas(resultado, zonas)
+            dibujar_zona_personas(resultado, zonas.personas)
+            cv2.imwrite(str(almacen.archivo_zonas(camara.id).with_suffix(".jpg")), resultado)
+            print(f"Zona de personas de '{camara.nombre}' guardada"
+                  + (": toda la imagen." if zonas.personas == TODA_LA_IMAGEN else "."))
+            return
 
 
 if __name__ == "__main__":

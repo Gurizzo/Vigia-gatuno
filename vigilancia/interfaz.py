@@ -27,6 +27,7 @@ from .camara import capturar_una_imagen
 from .dibujo import dibujar_zonas
 from .descubrimiento import CamaraEncontrada, ErrorOnvif, buscar_camaras, obtener_url_stream
 from .estado import leer_estado
+from .personas import ParametrosPersonas
 from .configuracion import (CONGELADO, RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen, Camara,
                             validar_camara)
 
@@ -398,6 +399,8 @@ class VentanaPrincipal(tk.Tk):
         tele.columnconfigure(1, weight=1)
         self._refrescar_token()
 
+        self._armar_casa_sola(marco)
+
         # --- registro ---
         registro = ttk.LabelFrame(marco, text="Registro", padding=8)
         registro.pack(fill="both", expand=True, pady=(10, 0))
@@ -455,6 +458,7 @@ class VentanaPrincipal(tk.Tk):
             estado, gato = self._estado_de(id_camara)
             self.lista.set(id_camara, "estado", estado)
             self.lista.set(id_camara, "gato", gato)
+        self._sincronizar_casa_sola()
         self.after(1000, self._refrescar_estados)
 
     def _refrescar_lista(self) -> None:
@@ -619,6 +623,98 @@ class VentanaPrincipal(tk.Tk):
         carpeta.mkdir(parents=True, exist_ok=True)
         os.startfile(carpeta)  # noqa: S606 - abre el Explorador
 
+    # --- modo casa sola ---
+    def _armar_casa_sola(self, marco: ttk.Frame) -> None:
+        casa = ttk.LabelFrame(marco, text="Modo casa sola", padding=8)
+        casa.pack(fill="x", pady=(10, 0))
+        parametros = self.almacen.casa_sola()
+        self.casa_sola = tk.BooleanVar(value=parametros.activo)
+        ttk.Checkbutton(casa, text="Modo casa sola: avisar si entra una persona",
+                        variable=self.casa_sola, command=self._alternar_casa_sola
+                        ).grid(row=0, column=0, columnspan=6, sticky="w")
+        self.casa_confianza = tk.IntVar(value=round(parametros.confianza_minima * 100))
+        self.casa_cuadros = tk.IntVar(value=parametros.cuadros_seguidos)
+        self.casa_minutos = tk.IntVar(value=round(parametros.minutos_entre_avisos))
+        for columna, (texto, variable, desde, hasta) in enumerate((
+                ("Confianza mínima %", self.casa_confianza, 20, 95),
+                ("Imágenes seguidas", self.casa_cuadros, 1, 20),
+                ("Minutos entre avisos", self.casa_minutos, 0, 240))):
+            ttk.Label(casa, text=texto).grid(row=1, column=columna * 2, sticky="w", pady=(4, 0),
+                                             padx=(0 if columna == 0 else 10, 4))
+            ttk.Spinbox(casa, from_=desde, to=hasta, textvariable=variable, width=5
+                        ).grid(row=1, column=columna * 2 + 1, sticky="w", pady=(4, 0))
+        botones = ttk.Frame(casa)
+        botones.grid(row=2, column=0, columnspan=6, sticky="w", pady=(6, 0))
+        ttk.Button(botones, text="Guardar", command=self._guardar_casa_sola).pack(side="left")
+        ttk.Button(botones, text="Dibujar zona de personas",
+                   command=self._dibujar_zona_personas).pack(side="left", padx=4)
+        ttk.Label(casa, foreground="gray", wraplength=600, justify="left", text=(
+            "Sin zona de personas se usa la del patio. Desde Telegram: /casasola on | off "
+            "(sólo desde tu chat). Las fotos quedan en esta PC. Apuntá las cámaras sólo a tu "
+            "terreno, no a la calle ni a los vecinos (Ley 18.331).")
+                  ).grid(row=3, column=0, columnspan=6, sticky="w", pady=(6, 0))
+        self._momento_ajustes = self.almacen.momento_ajustes()
+
+    def _leer_casa_sola(self) -> ParametrosPersonas | None:
+        try:
+            return ParametrosPersonas.desde_dict({
+                "activo": self.casa_sola.get(),
+                "confianza_minima": self.casa_confianza.get() / 100,
+                "cuadros_seguidos": self.casa_cuadros.get(),
+                "minutos_entre_avisos": self.casa_minutos.get()})
+        except (tk.TclError, ValueError):
+            messagebox.showwarning("Modo casa sola", "Revisá los números.", parent=self)
+            return None
+
+    def _guardar_casa_sola(self) -> None:
+        parametros = self._leer_casa_sola()
+        if parametros is None:
+            return
+        self.almacen.guardar_casa_sola(parametros)
+        self._momento_ajustes = self.almacen.momento_ajustes()
+        # Se muestran como quedaron (fuera de rango se ajustan al límite).
+        self.casa_confianza.set(round(parametros.confianza_minima * 100))
+        self.casa_cuadros.set(parametros.cuadros_seguidos)
+        self.casa_minutos.set(round(parametros.minutos_entre_avisos))
+        self._registrar(
+            f"Modo casa sola {'ACTIVADO' if parametros.activo else 'desactivado'} "
+            f"(confianza {parametros.confianza_minima:.0%}, {parametros.cuadros_seguidos} "
+            f"imágenes seguidas, {parametros.minutos_entre_avisos:g} min entre avisos)."
+            + (" La vigilancia lo toma sin reiniciar." if self.vigilando else ""))
+
+    def _alternar_casa_sola(self) -> None:
+        self._guardar_casa_sola()
+        if self.casa_sola.get() and not self.vigilando:
+            self._registrar("Para que avise, la vigilancia tiene que estar corriendo (▶ Vigilar).")
+
+    def _sincronizar_casa_sola(self) -> None:
+        """Si se cambió desde Telegram, el interruptor de la ventana lo refleja."""
+        momento = self.almacen.momento_ajustes()
+        if momento == self._momento_ajustes:
+            return
+        self._momento_ajustes = momento
+        activo = self.almacen.casa_sola().activo
+        if activo != self.casa_sola.get():
+            self.casa_sola.set(activo)
+            self._registrar(f"Modo casa sola {'ACTIVADO' if activo else 'desactivado'} (desde Telegram).")
+
+    def _dibujar_zona_personas(self) -> None:
+        camara = self._seleccionada()
+        if not camara:
+            return
+        if not self.almacen.tiene_zonas(camara.id):
+            messagebox.showinfo("Vigilancia", "Primero dibujá las zonas de la cámara (patio y portón).",
+                                parent=self)
+            return
+        if self.proceso_zonas and self.proceso_zonas.activo:
+            messagebox.showinfo("Vigilancia", "Ya está abierta la herramienta de zonas.", parent=self)
+            return
+        self._registrar(f"Zona de personas de «{camara.nombre}»: clics y Enter (N = toda la imagen, "
+                        "incluida la calle). "
+                        "Si está vigilando, se toma al reiniciar la vigilancia.")
+        self.proceso_zonas = ProcesoMotor(["-m", "vigilancia.zonas", "--camara", camara.id,
+                                           "--personas"], self.salida, "zonas")
+
     # --- Telegram ---
     def _refrescar_token(self) -> None:
         self.token_estado.config(text="guardado (vacío = mantener)" if self.almacen.token_telegram()
@@ -643,7 +739,10 @@ class VentanaPrincipal(tk.Tk):
                 self._registrar(f"No se pudo detectar el chat: {error}")
             elif resultado is None:
                 self._registrar("Telegram todavía no tiene mensajes para el bot: abrí el chat con tu "
-                                "bot, tocá «Iniciar» o mandale «hola», y volvé a tocar «Detectar chat ID».")
+                                "bot, tocá «Iniciar» o mandale «hola», y volvé a tocar «Detectar chat ID»."
+                                + (" Mientras vigila, la vigilancia lee los mensajes del bot (por "
+                                   "/casasola): detenela antes de detectar el chat."
+                                   if self.vigilando else ""))
             else:
                 id_chat, nombre = resultado
                 self.chat.set(id_chat)

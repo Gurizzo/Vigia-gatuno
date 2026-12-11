@@ -20,7 +20,10 @@ from typing import Callable, Protocol
 import numpy as np
 
 from .estado import EstadoMotor, escribir_estado, normalizar
+from .personas import CLASE_PERSONA, PERSONA, TEXTO_AVISO, ParametrosPersonas, VigiaPersonas
 from .seguimiento import Evento, MonitorGato, Zonas
+
+CLASE_GATO = 15  # COCO "cat" (igual que detector.CLASE_GATO, sin importar OpenCV)
 
 CAMARA_CAIDA = "camara_caida"
 CAMARA_VOLVIO = "camara_volvio"
@@ -44,12 +47,15 @@ class CamaraVigilada:
     avisar: Aviso
     archivo_estado: Path | None = None
     dibujar_evidencia: Callable[["CamaraVigilada", np.ndarray, list], np.ndarray] | None = None
+    # La foto del aviso de persona (zona de personas y sus recuadros); sin esto, la imagen tal cual.
+    dibujar_personas: Callable[["CamaraVigilada", np.ndarray, list], np.ndarray] | None = None
     estado: EstadoMotor = field(default_factory=EstadoMotor)
     momento_anterior: float = 0.0     # momento de la última imagen analizada
     proximo: float = 0.0              # cuándo le toca el próximo análisis
     sin_imagen_desde: float | None = None
     caida_avisada: bool = False
     analizadas: int = 0
+    personas: VigiaPersonas | None = None  # modo casa sola (lo arma el motor)
 
     @property
     def con_imagen(self) -> bool:
@@ -62,7 +68,8 @@ class MotorVarias:
     def __init__(self, camaras: list[CamaraVigilada], detector, imagenes_por_segundo: float,
                  segundos_imagen_vieja: float = 10.0, minutos_aviso_caida: float = 5.0,
                  reloj: Callable[[], float] = time.time,
-                 registrar: Callable[[str], None] = print) -> None:
+                 registrar: Callable[[str], None] = print,
+                 casa_sola: ParametrosPersonas | None = None) -> None:
         if not camaras:
             raise ValueError("No hay cámaras para vigilar.")
         self.camaras = camaras
@@ -72,8 +79,11 @@ class MotorVarias:
         self.segundos_aviso_caida = minutos_aviso_caida * 60
         self.reloj = reloj
         self.registrar = registrar
+        # Modo casa sola: se puede cambiar mientras vigila (ventana o /casasola en Telegram).
+        self.casa_sola = casa_sola or ParametrosPersonas()
         inicio = reloj()
         for camara in camaras:
+            camara.personas = VigiaPersonas(camara.zonas.zona_personas)
             camara.sin_imagen_desde = inicio  # hasta que llegue la primera imagen
             camara.estado = EstadoMotor(inicio, conectada=False)
 
@@ -143,14 +153,16 @@ class MotorVarias:
         camara.momento_anterior = momento
         camara.analizadas += 1
         alto, ancho = imagen.shape[:2]
-        detecciones = self.detector.detectar(imagen)
+        detecciones, personas = self._detectar(imagen)
         puntos = [d.punto_de_apoyo(ancho, alto) for d in detecciones]
         eventos = camara.monitor.actualizar(momento, puntos)
         monitor = camara.monitor
         anterior = camara.estado
         camara.estado = EstadoMotor(self.reloj(), monitor.lado or "", monitor.armado,
                                     normalizar(detecciones, ancho, alto),
-                                    anterior.ultimo_aviso, anterior.momento_aviso)
+                                    anterior.ultimo_aviso, anterior.momento_aviso,
+                                    personas=normalizar(personas, ancho, alto),
+                                    casa_sola=self.casa_sola.activo)
         if eventos:
             evidencia = (camara.dibujar_evidencia(camara, imagen, detecciones)
                          if camara.dibujar_evidencia else imagen)
@@ -158,8 +170,36 @@ class MotorVarias:
                 camara.avisar(evento.mensaje, evidencia, evento.tipo)
             camara.estado.ultimo_aviso = eventos[-1].mensaje
             camara.estado.momento_aviso = self.reloj()
+        self._avisar_personas(camara, imagen, momento, personas)
         self._publicar(camara)
         return eventos
+
+    def _detectar(self, imagen: np.ndarray) -> tuple[list, list]:
+        """(gatos, personas). Con el modo casa sola, una sola pasada del modelo da las dos
+        clases: buscar personas no agrega otra detección por imagen."""
+        if not self.casa_sola.activo or not hasattr(self.detector, "detectar_clases"):
+            return self.detector.detectar(imagen), []
+        clases = self.detector.detectar_clases(imagen, {
+            CLASE_GATO: getattr(self.detector, "confianza_minima", 0.35),
+            CLASE_PERSONA: self.casa_sola.confianza_minima})
+        return clases.get(CLASE_GATO, []), clases.get(CLASE_PERSONA, [])
+
+    def _avisar_personas(self, camara: CamaraVigilada, imagen: np.ndarray, momento: float,
+                         personas: list) -> None:
+        alto, ancho = imagen.shape[:2]
+        avisar = camara.personas.actualizar(momento, personas, ancho, alto, self.casa_sola)
+        if not avisar:
+            return
+        foto = camara.dibujar_personas(camara, imagen, avisar) if camara.dibujar_personas else imagen
+        camara.avisar(TEXTO_AVISO, foto, PERSONA)
+        camara.estado.ultimo_aviso = TEXTO_AVISO
+        camara.estado.momento_aviso = self.reloj()
+
+    def cambiar_casa_sola(self, parametros: ParametrosPersonas) -> None:
+        if parametros.activo != self.casa_sola.activo:
+            self.registrar("Modo casa sola " + ("ACTIVADO: aviso si entra una persona."
+                                                if parametros.activo else "desactivado."))
+        self.casa_sola = parametros
 
     def _publicar(self, camara: CamaraVigilada) -> None:
         if camara.archivo_estado:

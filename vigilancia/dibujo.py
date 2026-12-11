@@ -14,6 +14,7 @@ VERDE = (80, 200, 80)
 ROJO = (60, 60, 230)
 AMARILLO = (0, 210, 255)
 BLANCO = (255, 255, 255)
+MAGENTA = (200, 60, 220)  # personas (modo casa sola)
 
 
 def sin_tildes(texto: str) -> str:
@@ -54,6 +55,28 @@ def dibujar_detecciones(imagen: np.ndarray, detecciones: list[Deteccion]) -> Non
         cv2.circle(imagen, (int((d.x1 + d.x2) / 2), int(d.y2)), int(5 * k), AMARILLO, -1)
 
 
+def dibujar_zona_personas(imagen: np.ndarray, zona) -> None:
+    """Borde de la zona del modo casa sola (sin relleno, para no tapar el patio)."""
+    if len(zona) < 3:
+        return
+    alto, ancho = imagen.shape[:2]
+    k = escala(imagen)
+    puntos = np.array([a_pixeles(p, ancho, alto) for p in zona], np.int32)
+    cv2.polylines(imagen, [puntos], True, MAGENTA, int(2 * k))
+    x, y = puntos.min(axis=0)
+    cv2.putText(imagen, "personas", (int(x + 5 * k), int(y + 22 * k)), cv2.FONT_HERSHEY_SIMPLEX,
+                0.6 * k, MAGENTA, int(2 * k))
+
+
+def dibujar_personas(imagen: np.ndarray, detecciones: list[Deteccion]) -> None:
+    k = escala(imagen)
+    for d in detecciones:
+        cv2.rectangle(imagen, (int(d.x1), int(d.y1)), (int(d.x2), int(d.y2)), MAGENTA, int(3 * k))
+        cv2.putText(imagen, f"persona {d.confianza:.0%}",
+                    (int(d.x1), max(int(15 * k), int(d.y1 - 6 * k))),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6 * k, MAGENTA, int(2 * k))
+
+
 def dibujar_texto(imagen: np.ndarray, texto: str, fila: int = 0) -> None:
     k = escala(imagen)
     y = int((25 + fila * 25) * k)
@@ -84,6 +107,18 @@ def dibujar_detecciones_en_vista(lienzo: np.ndarray, t, detecciones) -> None:
         cv2.putText(lienzo, f"gato {confianza:.0%}", (a[0], max(15, a[1] - 6)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.55, AMARILLO, 2, cv2.LINE_AA)
         cv2.circle(lienzo, ((a[0] + b[0]) // 2, b[1]), 5, AMARILLO, -1)
+
+
+def dibujar_personas_en_vista(lienzo: np.ndarray, t, personas, zona=()) -> None:
+    """Personas (normalizadas, como las publica el motor) y el borde de su zona, si hay."""
+    if len(zona) >= 3:
+        cv2.polylines(lienzo, [np.array([t.punto(*p) for p in zona], np.int32)], True, MAGENTA,
+                      1, cv2.LINE_AA)
+    for x1, y1, x2, y2, confianza in personas:
+        a, b = t.punto(x1, y1), t.punto(x2, y2)
+        cv2.rectangle(lienzo, a, b, MAGENTA, 2)
+        cv2.putText(lienzo, f"persona {confianza:.0%}", (a[0], max(15, a[1] - 6)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, MAGENTA, 2, cv2.LINE_AA)
 
 
 def texto_con_borde(lienzo: np.ndarray, texto: str, origen: tuple[int, int],

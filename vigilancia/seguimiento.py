@@ -27,6 +27,14 @@ class Zonas:
     patio: list[Punto]
     porton: tuple[Punto, Punto]
     signo_afuera: int  # +1 o -1: signo de lado_de_linea() para los puntos de afuera
+    # Modo casa sola: dónde se avisa si entra una persona. Vacía = la del patio (ver zona_personas).
+    personas: list[Punto] = field(default_factory=list)
+
+    @property
+    def zona_personas(self) -> list[Punto]:
+        """La zona del modo casa sola; si no se dibujó, el patio. Si la cámara ve la vía
+        pública, con la imagen entera cada peatón dispararía un aviso."""
+        return self.personas or self.patio
 
     def clasificar(self, punto: Punto) -> str | None:
         """ADENTRO si está en el patio, AFUERA si está del lado de afuera del portón, si no None."""

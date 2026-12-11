@@ -26,8 +26,8 @@ import numpy as np
 
 from .camara import LectorCamara
 from .configuracion import Almacen, elegir_camara
-from .dibujo import (ROJO, dibujar_detecciones_en_vista, dibujar_zonas_en_vista, sin_tildes,
-                     texto_con_borde)
+from .dibujo import (ROJO, dibujar_detecciones_en_vista, dibujar_personas_en_vista,
+                     dibujar_zonas_en_vista, sin_tildes, texto_con_borde)
 from .estado import EstadoMotor, leer_estado
 from .pantallas import (activar_dpi, area_de_trabajo, area_para_imagen, bordes_de_ventana,
                         maximizada)
@@ -223,6 +223,10 @@ class Visor:
         if estado and estado.vigente(ahora):
             dibujar_detecciones_en_vista(lienzo, t, estado.detecciones_vigentes(ahora))
             linea = f"gato: {estado.lado or 'sin ver'}{' (armado)' if estado.armado else ''}"
+            if estado.casa_sola:
+                dibujar_personas_en_vista(lienzo, t, estado.personas_vigentes(ahora),
+                                          fuente.zonas.zona_personas if fuente.zonas else ())
+                linea += " - casa sola"
             if not estado.conectada:
                 linea = "vigilancia sin imagen de esta camara (reconectando)"
             if estado.ultimo_aviso and ahora - estado.momento_aviso < 8:

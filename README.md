@@ -48,7 +48,8 @@ escenas (no se inyectan detecciones simuladas) y pasa por el mismo motor que con
 un solo detector repartido por turnos. No usa ninguna cámara ni manda nada a Telegram.
 
 > **Privacidad:** el repo no tiene ninguna imagen de una cámara real (ni capturas, ni recortes,
-> ni versiones difuminadas). Las únicas imágenes son `docs/demo.gif` (cámaras simuladas), el
+> ni versiones difuminadas). Las únicas imágenes son `docs/demo.gif` y `docs/casa_sola.gif`
+> (cámaras simuladas), el
 > logo y las dos fotos de gato de la demo, guardadas sin metadatos; una prueba automática falla
 > si se agrega otra imagen o si alguna tiene metadatos.
 
@@ -63,7 +64,9 @@ un solo detector repartido por turnos. No usa ninguna cámara ni manda nada a Te
    - **cruza el portón** de adentro hacia afuera (lo confirma con 2 detecciones seguidas), o
    - estaba en el patio y **no se lo ve durante N segundos** (60 por defecto).
    - Opcional: avisa también cuando **vuelve**.
-5. Si una cámara deja de mandar imagen, reintenta con una espera creciente (1, 2, 4… hasta 60 s)
+5. **Modo casa sola** (opcional, apagado por defecto): avisa con foto si **entra una persona**
+   (ver [abajo](#modo-casa-sola-aviso-si-entra-una-persona)).
+6. Si una cámara deja de mandar imagen, reintenta con una espera creciente (1, 2, 4… hasta 60 s)
    sin frenar a las demás. Si sigue caída 5 minutos (`minutos_camara_caida`), avisa **una sola
    vez** por Telegram, y otra vez cuando vuelve. El rato sin imagen no cuenta como "no se ve al
    gato".
@@ -165,6 +168,44 @@ mucho mejor que el liviano).
 > permitirlo en **redes privadas** para que lleguen las respuestas del multicast. Si no, igual
 > funciona el escaneo de respaldo.
 
+### Modo casa sola (aviso si entra una persona)
+
+![Demo del modo casa sola: una persona dibujada pasa por la vereda detrás de la reja (no avisa) y después entra al patio (avisa)](docs/casa_sola.gif)
+
+*Escena y persona dibujadas con OpenCV (`python -m vigilancia.demo --casa-sola`): no es nadie real.*
+
+Para cuando la casa queda sola: con el interruptor **«Modo casa sola: avisar si entra una
+persona»** prendido, si una persona entra a la zona vigilada llega por Telegram una foto con
+la persona recuadrada y el texto `🚨 Persona en el patio (cámara X) dd/mm/aaaa hh:mm`.
+
+- **Apagado por defecto.** Se prende y se apaga en la ventana, y la vigilancia lo toma en el
+  momento, sin reiniciar. También desde Telegram: `/casasola on`, `/casasola off` y
+  `/casasola` (estado). **Sólo obedece a tu chat privado con el bot**: tiene que coincidir el
+  chat configurado y quien escribe, así que en un grupo nadie puede cambiarlo; los demás
+  mensajes se ignoran sin contestar. Para apagar esa opción: `comandos_telegram: false` en
+  `config.yaml`.
+- **Zona**: «Dibujar zona de personas» (o `python -m vigilancia.zonas --camara ID --personas`).
+  Si no se dibuja, se usa la zona del **patio**; `N` en la herramienta elige toda la imagen.
+  Cuenta dónde están los pies: alguien en la vereda, del otro lado de la reja, no avisa.
+- **Contra falsos avisos**: la persona tiene que verse en varias imágenes seguidas (3 por
+  defecto, ~1 s) con una confianza mínima (50 %), y entre dos avisos de la misma cámara pasan
+  unos minutos (10). Las tres cosas se ajustan en la ventana.
+- **Sin costo extra de procesador**: el mismo detector da gatos y personas en una sola pasada.
+- Si la cámara llega a ver la vereda o la calle, dibujá la zona del patio (o dejá la
+  predeterminada) para no recibir avisos por peatones.
+
+> **Apuntá las cámaras sólo a tu terreno**, no a la vía pública ni a las casas vecinas: filmar a
+> otras personas está alcanzado por la Ley 18.331 de protección de datos personales.
+>
+> - **Dónde quedan las fotos:** en tu PC (`%APPDATA%\Vigilancia\evidencias`) y en tu chat de
+>   Telegram, que es un servicio de terceros: también ahí conviene borrarlas cuando ya no hagan
+>   falta.
+> - **Cuánto guardarlas:** sólo lo necesario. Se recomienda no más de 30 días: con
+>   `dias_evidencias: 30` en `config.yaml` (sección `alertas`) la vigilancia borra sola las fotos
+>   más viejas al arrancar y una vez por hora. Por defecto (`0`) no borra nada; a mano, «Abrir
+>   evidencias» en la ventana y borrar las carpetas o fotos.
+> - **Cartel:** poné un cartel visible de «Zona videovigilada» en la entrada.
+
 ### Crear el bot de Telegram (gratis, 2 minutos)
 
 1. En Telegram, hablarle a **@BotFather** → `/newbot` → elegir nombre. Te da el **token**.
@@ -202,6 +243,8 @@ python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python -m vigilancia.interfaz                 # la ventana
 .venv\Scripts\python -m vigilancia.zonas --camara ID        # dibujar zonas
+.venv\Scripts\python -m vigilancia.zonas --camara ID --personas  # zona del modo casa sola
+.venv\Scripts\python -m vigilancia.demo --casa-sola         # demo del modo casa sola
 .venv\Scripts\python -m vigilancia --camara ID --captura    # imagen con detecciones
 .venv\Scripts\python -m vigilancia                        # vigilar todas las marcadas (sin ventana)
 .venv\Scripts\python -m vigilancia --camara ID             # vigilar una sola
@@ -237,7 +280,9 @@ componente. No incluye nada de `%APPDATA%\Vigilancia` ni del `.env`.
 ```
 
 Prueban la lógica de cruce y ausencia con recorridos de gato inventados, el motor de varias
-cámaras con cámaras, detector y reloj simulados (turnos, caídas, avisos por cámara), la
+cámaras con cámaras, detector y reloj simulados (turnos, caídas, avisos por cámara), el modo
+casa sola (imágenes seguidas, intervalo entre avisos, zona, interruptor apagado y el comando
+`/casasola` sólo desde el chat configurado), la
 configuración de cámaras con un llavero en memoria y el descubrimiento con respuestas ONVIF
 simuladas: no usan cámaras, la red ni credenciales reales.
 
