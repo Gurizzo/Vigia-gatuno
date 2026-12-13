@@ -2,8 +2,9 @@
 
 Con `python`/`pythonw`, Windows agrupa la ventana con el intérprete y muestra el ícono de Python.
 Un AppUserModelID propio, puesto antes de crear la ventana, la separa; después, el ícono de la
-ventana (`iconbitmap`/`iconphoto`) es el que se ve. Fuera de Windows (el CI corre también en
-otros sistemas) o si algo falla, no hace nada: la app sigue igual.
+ventana (`iconbitmap`/`iconphoto`) es el que se ve. Fuera de Windows o si algo falla, no hace
+nada y la app sigue igual. El CI corre sólo en Windows: lo de otros sistemas se prueba
+pasando la plataforma a mano (tests/test_icono.py).
 """
 
 from __future__ import annotations

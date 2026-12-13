@@ -729,7 +729,6 @@ class VentanaPrincipal(tk.Tk):
             return None
         try:
             return ParametrosPersonas.desde_dict({
-                **self.almacen.casa_sola().como_dict(),  # conserva las cámaras sin alarma
                 "activo": self.casa_sola.get(),
                 "confianza_minima": self.casa_confianza.get() / 100,
                 "cuadros_seguidos": self.casa_cuadros.get(),
@@ -743,7 +742,12 @@ class VentanaPrincipal(tk.Tk):
         parametros = self._leer_casa_sola()
         if parametros is None:
             return
-        self.almacen.guardar_casa_sola(parametros)
+        # Sólo las claves de este recuadro: las cámaras sin alarma las cambia «Editar cámara».
+        parametros = self.almacen.actualizar_casa_sola(
+            activo=parametros.activo, confianza_minima=parametros.confianza_minima,
+            cuadros_seguidos=parametros.cuadros_seguidos,
+            minutos_entre_avisos=parametros.minutos_entre_avisos, modo=parametros.modo,
+            desde=parametros.desde, hasta=parametros.hasta)
         self._momento_ajustes = self.almacen.momento_ajustes()
         # Se muestran como quedaron (fuera de rango se ajustan al límite).
         self.casa_confianza.set(round(parametros.confianza_minima * 100))

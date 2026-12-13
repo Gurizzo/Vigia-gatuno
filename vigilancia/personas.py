@@ -36,7 +36,13 @@ DESDE_POR_DEFECTO, HASTA_POR_DEFECTO = "23:00", "07:00"
 
 
 def hora_valida(texto) -> str | None:
-    """'7:5' no; '07:00' o '7:00' → '07:00'. Formato 24 h. Otra cosa → None."""
+    """'7:5' no; '07:00' o '7:00' → '07:00'. Formato 24 h. Otra cosa → None.
+
+    Un entero cuenta como minutos desde la medianoche: YAML lee `desde: 22:30` sin comillas
+    como el número 1350 (base 60), y así una hora escrita a mano en ajustes.yaml igual vale.
+    """
+    if isinstance(texto, int) and not isinstance(texto, bool):
+        return f"{texto // 60:02d}:{texto % 60:02d}" if 0 <= texto < 24 * 60 else None
     coincide = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(texto or ""))
     if not coincide:
         return None
@@ -79,11 +85,13 @@ class ParametrosPersonas:
 
     @classmethod
     def desde_dict(cls, datos: dict | None) -> "ParametrosPersonas":
-        datos = datos or {}
+        datos = datos if isinstance(datos, dict) else {}
         base = cls()
+        activo = datos.get("activo", base.activo)
         try:
             return cls(
-                activo=bool(datos.get("activo", base.activo)),
+                # Sólo un booleano: «activo: "false"» escrito a mano no tiene que prenderla.
+                activo=activo if isinstance(activo, bool) else base.activo,
                 confianza_minima=min(0.95, max(0.2, float(datos.get("confianza_minima",
                                                                     base.confianza_minima)))),
                 cuadros_seguidos=min(20, max(1, int(datos.get("cuadros_seguidos",

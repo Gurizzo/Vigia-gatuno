@@ -191,7 +191,7 @@ def test_por_defecto_apagada_y_continua():
 
 
 def test_horario_invalido_en_el_archivo_usa_el_de_por_defecto():
-    raro = ParametrosPersonas.desde_dict({"modo": "a veces", "desde": "25:00", "hasta": 7})
+    raro = ParametrosPersonas.desde_dict({"modo": "a veces", "desde": "25:00", "hasta": "siete"})
     assert raro.modo == CONTINUO and (raro.desde, raro.hasta) == ("23:00", "07:00")
 
 
@@ -240,3 +240,80 @@ def _poner_hora(motor, segundos):
     """armar_motor usa un reloj en una lista: se cambia la hora sin tocar nada más."""
     celda = next(c for c in motor.reloj.__closure__ if isinstance(c.cell_contents, list))
     celda.cell_contents[0] = segundos
+
+
+# --- auditoría: ajustes escritos a mano o por dos procesos -----------------------------------
+def test_casa_sola_que_no_es_un_dict_carga_con_los_valores_por_defecto(tmp_path, llavero):  # noqa: F811
+    for raro in ("prendido", [1, 2], 3, None):
+        assert ParametrosPersonas.desde_dict(raro) == ParametrosPersonas()
+    (tmp_path / "ajustes.yaml").write_text("casa_sola: prendido\n", encoding="utf-8")
+    assert Almacen(tmp_path, usar_env=False).casa_sola() == ParametrosPersonas()
+
+
+@pytest.mark.parametrize("valor", ["false", "true", "si", 1, 0, None])
+def test_activo_solo_vale_si_es_booleano(valor):
+    assert ParametrosPersonas.desde_dict({"activo": valor}).activo is False
+
+
+def test_horas_sin_comillas_en_el_yaml_se_entienden(tmp_path, llavero):  # noqa: F811
+    """YAML lee 22:30 (sin comillas) como 1350; 7:00 como 420. «07:00» queda como texto."""
+    (tmp_path / "ajustes.yaml").write_text(
+        "casa_sola:\n  activo: true\n  modo: horario\n  desde: 22:30\n  hasta: 7:00\n",
+        encoding="utf-8")
+    almacen = Almacen(tmp_path, usar_env=False)
+    parametros = almacen.casa_sola()
+    assert (parametros.desde, parametros.hasta) == ("22:30", "07:00")
+    almacen.cambiar_casa_sola(True)  # al volver a guardar quedan como texto
+    assert "'22:30'" in (tmp_path / "ajustes.yaml").read_text(encoding="utf-8")
+    datos = yaml.safe_load((tmp_path / "ajustes.yaml").read_text(encoding="utf-8"))["casa_sola"]
+    assert (datos["desde"], datos["hasta"]) == ("22:30", "07:00")
+
+
+@pytest.mark.parametrize("minutos, esperado", [(0, "00:00"), (1350, "22:30"), (1439, "23:59"),
+                                              (1440, None), (-1, None), (True, None)])
+def test_hora_en_minutos(minutos, esperado):
+    assert hora_valida(minutos) == esperado
+
+
+def test_un_escritor_no_pisa_la_clave_del_otro(tmp_path, llavero):  # noqa: F811
+    """La ventana y el hilo de Telegram tienen cada uno su Almacen: cada uno relee el archivo
+    y cambia sólo lo suyo."""
+    ventana, telegram = Almacen(tmp_path, usar_env=False), Almacen(tmp_path, usar_env=False)
+    ventana.guardar_telegram("42", None)
+    ventana.cambiar_alarma_camara("frente", False)      # «Editar cámara»
+    telegram.cambiar_casa_sola(True)                    # /casasola on
+    ventana.actualizar_casa_sola(activo=True, modo=HORARIO, desde="23:00", hasta="07:00")
+    final = Almacen(tmp_path, usar_env=False)
+    parametros = final.casa_sola()
+    assert parametros.activo and parametros.camaras_sin_alarma == ["frente"]
+    assert parametros.modo == HORARIO and final.chat_telegram() == "42"
+    with pytest.raises(ValueError):
+        ventana.actualizar_casa_sola(clave_inventada=1)
+
+
+def test_la_escritura_es_atomica_y_no_deja_temporales(tmp_path, llavero, monkeypatch):  # noqa: F811
+    import os as os_real
+
+    from vigilancia import configuracion
+    almacen = Almacen(tmp_path, usar_env=False)
+    reemplazos = []
+    original = os_real.replace
+
+    def reemplazar(origen, destino):
+        reemplazos.append((str(origen), str(destino)))
+        return original(origen, destino)
+
+    monkeypatch.setattr(configuracion.os, "replace", reemplazar)
+    almacen.cambiar_casa_sola(True)
+    assert len(reemplazos) == 1 and reemplazos[0][0].endswith(".tmp")
+    assert reemplazos[0][1].endswith("ajustes.yaml")
+    assert not list(tmp_path.glob("*.tmp")) and almacen.casa_sola().activo
+
+
+def test_borrar_una_camara_le_saca_la_alarma_apagada(tmp_path, llavero):  # noqa: F811
+    almacen = Almacen(tmp_path, usar_env=False)
+    almacen.guardar_camara(Camara("frente", "Frente", "192.0.2.11"), "")
+    almacen.cambiar_alarma_camara("frente", False)
+    almacen.cambiar_alarma_camara("patio", False)
+    almacen.borrar_camara("frente")
+    assert almacen.casa_sola().camaras_sin_alarma == ["patio"]

@@ -195,7 +195,9 @@ la persona recuadrada y el texto `🚨 Persona en el patio (cámara X) dd/mm/aaa
   puede cruzar la medianoche, y si el inicio y el fin son iguales vale el día entero. Fuera del
   horario no se buscan personas y el registro avisa cuando empieza o termina. Una configuración
   de antes no tiene estos campos y queda en «Siempre», que es lo que hacía. `/casasola` contesta
-  con el horario.
+  con el horario. Si se edita `ajustes.yaml` a mano, las horas van **entre comillas**
+  (`desde: "23:00"`): sin comillas YAML lee `22:30` como un número. Igual la app lo entiende y
+  lo vuelve a guardar bien.
 - **Por cámara**: el interruptor vale para todas las cámaras. Para dejar una afuera (por
   ejemplo, una que da a la calle), «Editar…» esa cámara y destildar **«Alarma de personas en
   esta cámara»**; la vigilancia lo toma sin reiniciar y en esa cámara ni siquiera se buscan

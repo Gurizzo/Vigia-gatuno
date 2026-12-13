@@ -12,6 +12,8 @@ import ipaddress
 import os
 import re
 import sys
+import threading
+import time
 import unicodedata
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
@@ -241,6 +243,9 @@ class Almacen:
         self._escribir_camaras([c for c in self._leer_camaras() if c.id != id_camara])
         borrar_secreto(f"camara:{id_camara}")
         self.archivo_zonas(id_camara).unlink(missing_ok=True)
+        # Que una cámara nueva con el mismo id no herede la alarma apagada.
+        if id_camara in self.casa_sola().camaras_sin_alarma:
+            self.cambiar_alarma_camara(id_camara, True)
 
     def clave(self, camara: Camara) -> str:
         if camara.origen == "env":
@@ -295,7 +300,8 @@ class Almacen:
         if not self._archivo_ajustes.exists():
             return {}
         with open(self._archivo_ajustes, encoding="utf-8") as f:
-            return yaml.safe_load(f) or {}
+            datos = yaml.safe_load(f)
+        return datos if isinstance(datos, dict) else {}
 
     def chat_telegram(self) -> str:
         return str(self._leer_ajustes().get("telegram_chat_id") or
@@ -305,8 +311,21 @@ class Almacen:
         return (obtener_secreto("telegram") or os.environ.get("TELEGRAM_TOKEN", "")).strip()
 
     def _escribir_ajustes(self, ajustes: dict) -> None:
-        with open(self._archivo_ajustes, "w", encoding="utf-8") as f:
+        """Escritura atómica: la ventana, el motor y el hilo de Telegram leen y escriben este
+        archivo; con un .tmp y os.replace nadie lee un archivo a medio escribir."""
+        temporal = self._archivo_ajustes.with_name(
+            f"{self._archivo_ajustes.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        with open(temporal, "w", encoding="utf-8") as f:
             yaml.safe_dump(ajustes, f, allow_unicode=True)
+        for intento in range(10):
+            try:
+                os.replace(temporal, self._archivo_ajustes)
+                return
+            except PermissionError:  # en Windows, si otro proceso lo tiene abierto justo ahora
+                if intento == 9:
+                    temporal.unlink(missing_ok=True)
+                    raise
+                time.sleep(0.05)
 
     # modo casa sola
     def casa_sola(self) -> ParametrosPersonas:
@@ -317,18 +336,29 @@ class Almacen:
         ajustes["casa_sola"] = parametros.como_dict()
         self._escribir_ajustes(ajustes)
 
+    def actualizar_casa_sola(self, **cambios) -> ParametrosPersonas:
+        """Cambia sólo esas claves del modo casa sola, releyendo el archivo justo antes de
+        escribir: así un /casasola on desde Telegram no pisa lo que guardó la ventana (y al
+        revés). Devuelve cómo quedó."""
+        desconocidas = set(cambios) - {f.name for f in fields(ParametrosPersonas)}
+        if desconocidas:
+            raise ValueError(f"Ajustes desconocidos: {sorted(desconocidas)}")
+        ajustes = self._leer_ajustes()
+        actual = ajustes.get("casa_sola")
+        datos = {**ParametrosPersonas.desde_dict(actual).como_dict(), **cambios}
+        parametros = ParametrosPersonas.desde_dict(datos)
+        ajustes["casa_sola"] = parametros.como_dict()
+        self._escribir_ajustes(ajustes)
+        return parametros
+
     def cambiar_casa_sola(self, activo: bool) -> ParametrosPersonas:
         """Prende o apaga el modo casa sola sin tocar sus demás ajustes."""
-        parametros = self.casa_sola()
-        parametros.activo = activo
-        self.guardar_casa_sola(parametros)
-        return parametros
+        return self.actualizar_casa_sola(activo=activo)
 
     def cambiar_alarma_camara(self, id_camara: str, prendida: bool) -> ParametrosPersonas:
         """Prende o apaga la alarma de personas de una cámara, sin tocar lo demás."""
-        parametros = self.casa_sola().con_alarma(id_camara, prendida)
-        self.guardar_casa_sola(parametros)
-        return parametros
+        sin = self.casa_sola().con_alarma(id_camara, prendida).camaras_sin_alarma
+        return self.actualizar_casa_sola(camaras_sin_alarma=sin)
 
     def momento_ajustes(self) -> float:
         """Cuándo cambiaron los ajustes (para que el motor y la ventana se enteren)."""
