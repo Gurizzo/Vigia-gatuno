@@ -129,7 +129,9 @@ class DetectorGatos:
         self.confianza_minima = confianza_minima
         # Recortes por imagen en detectar_escena (1 = la imagen entera, como antes).
         self.mosaico = max(1, int(mosaico))
-        # En el patio no hay perros: un gato visto desde arriba muchas veces sale «perro».
+        # Un gato visto desde arriba muchas veces sale «perro»: se cuentan juntos como animal.
+        # Un perro de verdad también cuenta como gato (al usuario no le molesta); lo que
+        # importa es que ninguno de los dos salga como persona.
         self.perro_es_gato = bool(perro_es_gato)
         self.colores = RGB if str(colores).lower() == RGB else BGR
         self._grillas, self._estrides = self._armar_grillas()
