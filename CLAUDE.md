@@ -40,6 +40,12 @@ afuera o deja de verse en el patio.
   mínima, zona por los pies, minutos entre avisos), `ParametrosPersonas` (ventana → `ajustes.yaml`,
   clave `casa_sola`) y el comando `/casasola` (`interpretar_comando`, `comandos_del_chat`). Puro,
   probado en `tests/test_personas.py`. `MotorVarias(casa_sola=...)` y `cambiar_casa_sola()`.
+  Alarma por cámara: `camaras_sin_alarma` (ids) en los mismos ajustes, `vigila(id)` y
+  `con_alarma(id, sí/no)`; casilla en «Editar cámara». Probado en `tests/test_alarma_personas.py`.
+- `vigilancia/icono.py`: ícono del gato en la barra de tareas (`identificar_proceso()` pone el
+  AppUserModelID `Gurizzo.VigiaGatuno` antes de crear la ventana; `poner_icono()` hace
+  `iconbitmap(default=.ico)` + `iconphoto`). El `.ico` está en `vigilancia/recursos/` (viaja con
+  el código y el `.spec` lo usa para el ejecutable y lo copia como dato).
 - `vigilancia/comandos.py`: `EscuchaComandos`, hilo del motor que lee `getUpdates` (espera larga) y
   sólo obedece al chat configurado.
 - `vigilancia/demo_casa_sola.py`: demo con una persona dibujada (formas con degradé: planas no las
@@ -191,6 +197,16 @@ afuera o deja de verse en el patio.
   (pies). El comando sólo vale si el chat **y** quien escribe (`from.id`) son el chat configurado
   (un chat privado: en un grupo no lo acepta de nadie) y para mensajes posteriores al arranque; mientras vigila, el motor consume los mensajes del bot, por eso
   «Detectar chat ID» puede no encontrar nada (la ventana lo avisa).
+- **Alarma por cámara en `ajustes.yaml` y no en `camaras.yaml`** (13/12/2026): así se toma sin
+  reiniciar la vigilancia (el motor ya relee esos ajustes) y una versión anterior de la app que
+  abra la misma carpeta de datos no se rompe. Lista de cámaras *sin* alarma: vacía = todas, que
+  es lo que hacía antes. `_leer_camaras` ignora campos que no conoce (antes, `Camara(**c)` fallaba
+  con un `camaras.yaml` de una versión más nueva).
+- **Ícono en la barra de tareas** (13/12/2026): con `python`/`pythonw` Windows agrupaba la
+  ventana con el intérprete y mostraba el ícono de Python (o el de IDLE). Probado con la ventana y
+  datos inventados: con el AppUserModelID propio el botón muestra el gato; el texto del botón
+  sigue diciendo «Python» (para cambiarlo haría falta un acceso directo con ese AppUserModelID).
+  Las ventanas de OpenCV (visor, zonas, demo) siguen con el ícono de Python.
 - **Las detecciones son `float` de Python** (`detector._filtrar` y `estado.normalizar`): con
   `numpy.float32` el JSON de estado fallaba y el motor se caía la primera vez que veía algo
   (encontrado al probar el modo casa sola con la cámara real el 11/12/2026).

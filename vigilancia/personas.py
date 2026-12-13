@@ -11,7 +11,7 @@ configurado.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 from .geometria import Punto, punto_en_poligono
 
@@ -32,6 +32,9 @@ class ParametrosPersonas:
     confianza_minima: float = 0.5
     cuadros_seguidos: int = 3          # imágenes analizadas seguidas con una persona
     minutos_entre_avisos: float = 10.0  # por cámara
+    # Cámaras con la alarma apagada (por id). Vacía = todas: así un ajustes.yaml viejo, sin
+    # esta clave, se comporta igual que antes.
+    camaras_sin_alarma: list[str] = field(default_factory=list)
 
     @classmethod
     def desde_dict(cls, datos: dict | None) -> "ParametrosPersonas":
@@ -45,12 +48,32 @@ class ParametrosPersonas:
                 cuadros_seguidos=min(20, max(1, int(datos.get("cuadros_seguidos",
                                                               base.cuadros_seguidos)))),
                 minutos_entre_avisos=min(240.0, max(0.0, float(datos.get(
-                    "minutos_entre_avisos", base.minutos_entre_avisos)))))
+                    "minutos_entre_avisos", base.minutos_entre_avisos)))),
+                camaras_sin_alarma=_lista_de_ids(datos.get("camaras_sin_alarma")))
         except (TypeError, ValueError):
             return base
 
     def como_dict(self) -> dict:
         return asdict(self)
+
+    def vigila(self, id_camara: str) -> bool:
+        """¿Hay que buscar personas en esta cámara? (interruptor general y el de la cámara)"""
+        return self.activo and id_camara not in self.camaras_sin_alarma
+
+    def con_alarma(self, id_camara: str, prendida: bool) -> "ParametrosPersonas":
+        """Copia con la alarma de esa cámara prendida o apagada."""
+        sin = [i for i in self.camaras_sin_alarma if i != id_camara]
+        if not prendida:
+            sin.append(id_camara)
+        return ParametrosPersonas(self.activo, self.confianza_minima, self.cuadros_seguidos,
+                                  self.minutos_entre_avisos, sorted(sin))
+
+
+def _lista_de_ids(valor) -> list[str]:
+    """Lista de ids de cámara; cualquier otra cosa (None, texto suelto) cuenta como vacía."""
+    if not isinstance(valor, (list, tuple)):
+        return []
+    return sorted({str(i).strip() for i in valor if str(i).strip()})
 
 
 def en_zona(punto: Punto, zona: list[Punto]) -> bool:

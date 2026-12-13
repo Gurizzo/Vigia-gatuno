@@ -30,6 +30,7 @@ from .camara import capturar_una_imagen
 from .dibujo import dibujar_zonas
 from .descubrimiento import CamaraEncontrada, ErrorOnvif, buscar_camaras, obtener_url_stream
 from .estado import leer_estado
+from .icono import identificar_proceso, poner_icono
 from .personas import ParametrosPersonas
 from .configuracion import (CONGELADO, RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen, Camara,
                             validar_camara)
@@ -166,9 +167,14 @@ class DialogoCamara(tk.Toplevel):
         self.vigilar = tk.BooleanVar(value=c.vigilar if c else True)
         ttk.Checkbutton(marco, text="Vigilar esta cámara (entra en «▶ Vigilar»)",
                         variable=self.vigilar).grid(row=9, column=1, sticky="w", pady=(6, 0))
+        # Se guarda con el modo casa sola (ajustes.yaml), así se toma sin reiniciar la vigilancia.
+        self.alarma_personas = tk.BooleanVar(
+            value=c is None or c.id not in self.almacen.casa_sola().camaras_sin_alarma)
+        ttk.Checkbutton(marco, text="Alarma de personas en esta cámara (con el modo casa sola)",
+                        variable=self.alarma_personas).grid(row=10, column=1, sticky="w")
 
         botones = ttk.Frame(marco)
-        botones.grid(row=10, column=0, columnspan=2, pady=(12, 0), sticky="e")
+        botones.grid(row=11, column=0, columnspan=2, pady=(12, 0), sticky="e")
         self.boton_onvif = ttk.Button(botones, text="Detectar ruta (ONVIF)", command=self._detectar_ruta)
         if s and s.onvif:
             self.boton_onvif.pack(side="left", padx=4)
@@ -177,7 +183,7 @@ class DialogoCamara(tk.Toplevel):
         ttk.Button(botones, text="Guardar", command=self._guardar).pack(side="left", padx=4)
         ttk.Button(botones, text="Cancelar", command=self.destroy).pack(side="left", padx=4)
         self.estado = ttk.Label(marco, text="")
-        self.estado.grid(row=11, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self.estado.grid(row=12, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.grab_set()
 
     def _cambio_tipo(self, _evento=None) -> None:
@@ -258,6 +264,10 @@ class DialogoCamara(tk.Toplevel):
         if clave is None and not self.camara:
             clave = ""  # cámara nueva sin clave
         self.almacen.guardar_camara(camara, clave)
+        if self.alarma_personas.get() != (camara.id not in self.almacen.casa_sola().camaras_sin_alarma):
+            self.almacen.cambiar_alarma_camara(camara.id, self.alarma_personas.get())
+            self.padre._registrar(f"Alarma de personas en «{camara.nombre}»: "
+                                  f"{'prendida' if self.alarma_personas.get() else 'apagada'}.")
         self.guardada = True
         self.destroy()
 
@@ -335,10 +345,7 @@ class VentanaPrincipal(tk.Tk):
         super().__init__()
         self.title("Vigilancia")
         self.minsize(640, 520)
-        logo = RAIZ / "vigilancia" / "recursos" / "logo.png"
-        if logo.exists():
-            self._logo = tk.PhotoImage(file=str(logo))  # se guarda para que no se borre
-            self.iconphoto(True, self._logo)
+        self._logo = poner_icono(self)  # se guarda para que no se borre
         self.almacen = Almacen()
         self.salida: queue.Queue = queue.Queue()
         self.vigilancia: ProcesoMotor | None = None   # un solo proceso para todas las cámaras
@@ -691,7 +698,8 @@ class VentanaPrincipal(tk.Tk):
         ttk.Button(botones, text="Dibujar zona de personas",
                    command=self._dibujar_zona_personas).pack(side="left", padx=4)
         ttk.Label(casa, foreground="gray", wraplength=600, justify="left", text=(
-            "Sin zona de personas se usa la del patio. Desde Telegram: /casasola on | off "
+            "Sin zona de personas se usa la del patio. Para apagarla en una sola cámara: "
+            "Editar cámara → «Alarma de personas en esta cámara». Desde Telegram: /casasola on | off "
             "(sólo desde tu chat). Las fotos quedan en esta PC. Apuntá las cámaras sólo a tu "
             "terreno, no a la calle ni a los vecinos (Ley 18.331).")
                   ).grid(row=3, column=0, columnspan=6, sticky="w", pady=(6, 0))
@@ -700,6 +708,7 @@ class VentanaPrincipal(tk.Tk):
     def _leer_casa_sola(self) -> ParametrosPersonas | None:
         try:
             return ParametrosPersonas.desde_dict({
+                **self.almacen.casa_sola().como_dict(),  # conserva las cámaras sin alarma
                 "activo": self.casa_sola.get(),
                 "confianza_minima": self.casa_confianza.get() / 100,
                 "cuadros_seguidos": self.casa_cuadros.get(),
@@ -840,6 +849,7 @@ class VentanaPrincipal(tk.Tk):
 
 
 def main() -> None:
+    identificar_proceso()  # antes de la ventana: si no, la barra de tareas muestra el de Python
     VentanaPrincipal().mainloop()
 
 

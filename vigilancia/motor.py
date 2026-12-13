@@ -153,7 +153,7 @@ class MotorVarias:
         camara.momento_anterior = momento
         camara.analizadas += 1
         alto, ancho = imagen.shape[:2]
-        detecciones, personas = self._detectar(imagen)
+        detecciones, personas = self._detectar(imagen, camara)
         puntos = [d.punto_de_apoyo(ancho, alto) for d in detecciones]
         eventos = camara.monitor.actualizar(momento, puntos)
         monitor = camara.monitor
@@ -162,7 +162,7 @@ class MotorVarias:
                                     normalizar(detecciones, ancho, alto),
                                     anterior.ultimo_aviso, anterior.momento_aviso,
                                     personas=normalizar(personas, ancho, alto),
-                                    casa_sola=self.casa_sola.activo)
+                                    casa_sola=self.casa_sola.vigila(camara.id))
         if eventos:
             evidencia = (camara.dibujar_evidencia(camara, imagen, detecciones)
                          if camara.dibujar_evidencia else imagen)
@@ -174,10 +174,12 @@ class MotorVarias:
         self._publicar(camara)
         return eventos
 
-    def _detectar(self, imagen: np.ndarray) -> tuple[list, list]:
+    def _detectar(self, imagen: np.ndarray, camara: CamaraVigilada) -> tuple[list, list]:
         """(gatos, personas). Con el modo casa sola, una sola pasada del modelo da las dos
-        clases: buscar personas no agrega otra detección por imagen."""
-        if not self.casa_sola.activo or not hasattr(self.detector, "detectar_clases"):
+        clases: buscar personas no agrega otra detección por imagen. En una cámara con la
+        alarma apagada no se buscan personas."""
+        if (not self.casa_sola.vigila(camara.id)
+                or not hasattr(self.detector, "detectar_clases")):
             return self.detector.detectar(imagen), []
         clases = self.detector.detectar_clases(imagen, {
             CLASE_GATO: getattr(self.detector, "confianza_minima", 0.35),
@@ -187,7 +189,10 @@ class MotorVarias:
     def _avisar_personas(self, camara: CamaraVigilada, imagen: np.ndarray, momento: float,
                          personas: list) -> None:
         alto, ancho = imagen.shape[:2]
-        avisar = camara.personas.actualizar(momento, personas, ancho, alto, self.casa_sola)
+        parametros = self.casa_sola
+        if not parametros.vigila(camara.id):  # apagada en esta cámara: como el interruptor
+            parametros = ParametrosPersonas(activo=False)
+        avisar = camara.personas.actualizar(momento, personas, ancho, alto, parametros)
         if not avisar:
             return
         foto = camara.dibujar_personas(camara, imagen, avisar) if camara.dibujar_personas else imagen
@@ -199,6 +204,12 @@ class MotorVarias:
         if parametros.activo != self.casa_sola.activo:
             self.registrar("Modo casa sola " + ("ACTIVADO: aviso si entra una persona."
                                                 if parametros.activo else "desactivado."))
+        for camara in self.camaras:
+            antes = camara.id not in self.casa_sola.camaras_sin_alarma
+            ahora = camara.id not in parametros.camaras_sin_alarma
+            if antes != ahora:
+                self.registrar(f"Alarma de personas en «{camara.nombre}»: "
+                               + ("prendida." if ahora else "apagada."))
         self.casa_sola = parametros
 
     def _publicar(self, camara: CamaraVigilada) -> None:

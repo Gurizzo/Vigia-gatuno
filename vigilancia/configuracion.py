@@ -13,7 +13,7 @@ import os
 import re
 import sys
 import unicodedata
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Callable
 from urllib.parse import quote
@@ -187,7 +187,11 @@ class Almacen:
             return []
         with open(self._archivo_camaras, encoding="utf-8") as archivo:
             datos = yaml.safe_load(archivo) or {}
-        return [Camara(**c) for c in datos.get("camaras", [])]
+        # Sólo los campos que conoce esta versión: un camaras.yaml escrito por una versión más
+        # nueva (con campos de más) se sigue pudiendo abrir.
+        conocidos = {f.name for f in fields(Camara)}
+        return [Camara(**{k: v for k, v in c.items() if k in conocidos})
+                for c in datos.get("camaras", [])]
 
     def _escribir_camaras(self, camaras: list[Camara]) -> None:
         datos = {"camaras": [{k: v for k, v in asdict(c).items() if k != "origen"} for c in camaras]}
@@ -317,6 +321,12 @@ class Almacen:
         """Prende o apaga el modo casa sola sin tocar sus demás ajustes."""
         parametros = self.casa_sola()
         parametros.activo = activo
+        self.guardar_casa_sola(parametros)
+        return parametros
+
+    def cambiar_alarma_camara(self, id_camara: str, prendida: bool) -> ParametrosPersonas:
+        """Prende o apaga la alarma de personas de una cámara, sin tocar lo demás."""
+        parametros = self.casa_sola().con_alarma(id_camara, prendida)
         self.guardar_casa_sola(parametros)
         return parametros
 
