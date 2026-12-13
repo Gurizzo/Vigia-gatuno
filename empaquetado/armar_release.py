@@ -1,9 +1,10 @@
 """Arma el .zip del Release para Windows: ejecutable autocontenido (no hace falta Python).
 
   .venv\\Scripts\\python -m pip install -r empaquetado\\requirements.txt
-  .venv\\Scripts\\python empaquetado\\armar_release.py 1.0.0
+  .venv\\Scripts\\python empaquetado\\armar_release.py
 
-Deja dist\\VigiaGatuno-v<versión>-win64.zip. No mete nada del usuario: ni %APPDATA%, ni .env,
+La versión sale de vigilancia/version.py (la misma que muestra la app). Deja
+dist\\VigiaGatuno-v<versión>-win64.zip. No mete nada del usuario: ni %APPDATA%, ni .env,
 ni capturas; sólo el código, config.yaml, el modelo YOLOX, las fotos de gato de la demo y el logo.
 """
 
@@ -19,9 +20,12 @@ from importlib import metadata
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ))
+from vigilancia.version import VERSION  # noqa: E402 - un solo lugar para la versión
 MODELO = RAIZ / "modelos" / "yolox_s.onnx"
 SHA_MODELO = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
-PAQUETES = ["opencv-python", "numpy", "PyYAML", "python-dotenv", "requests", "tzdata", "keyring"]
+PAQUETES = ["opencv-python", "numpy", "PyYAML", "python-dotenv", "requests", "certifi", "tzdata",
+            "keyring"]
 NOMBRE_LICENCIA = re.compile(r"(licen[cs]e|copying|notice|authors)", re.I)
 
 BAT_DEMO = """@echo off
@@ -65,13 +69,21 @@ LICENCIAS
   Vigía gatuno: MIT (LICENSE.txt).
   Modelo YOLOX-S (OpenCV Model Zoo, object_detection_yolox_2022nov.onnx): Apache-2.0.
   OpenCV: Apache-2.0. NumPy: BSD. PyYAML: MIT. requests: Apache-2.0. keyring: MIT.
-  python-dotenv: BSD. tzdata: Apache-2.0. Python: PSF.
+  python-dotenv: BSD. certifi: MPL-2.0. tzdata: Apache-2.0. Python: PSF.
   Foto del gato "Chelsea" (datos de ejemplo de scikit-image): CC0, de Stefan van der Walt.
   Gato de la segunda cámara de la demo y logo: del autor (MIT, como la app).
   Ejecutable armado con PyInstaller (GPL con excepción que permite distribuirlo).
   Los textos completos están en la carpeta "licencias".
 
+VERSIONES NUEVAS
+  Al abrir la ventana, como mucho una vez por día, la app consulta en GitHub si hay un
+  Release más nuevo. Si lo hay, muestra un aviso con "Descargar" (abre la página del
+  Release) y "Ahora no". Nunca descarga ni instala nada sola, y la consulta no manda
+  datos: ni cámaras, ni fotos, ni el token de Telegram. Sin conexión no pasa nada.
+  "Ayuda > Acerca de" muestra la versión, el autor y los créditos.
+
 Código fuente: https://github.com/Gurizzo/Vigia-gatuno
+Autor: Gurizzo - https://gurizzo.github.io/Portfolio/
 """
 
 TERCEROS = """Componentes de terceros incluidos en este ejecutable
@@ -130,7 +142,10 @@ def copiar_licencias(destino: Path) -> None:
 
 
 def main() -> None:
-    version = sys.argv[1] if len(sys.argv) > 1 else "1.0.0"
+    version = VERSION
+    if len(sys.argv) > 1 and sys.argv[1].lstrip("v") != VERSION:
+        raise SystemExit(f"La versión de la app es {VERSION} (vigilancia/version.py); "
+                         "cambiala ahí, no en el comando.")
     if hashlib.sha256(MODELO.read_bytes()).hexdigest() != SHA_MODELO:
         raise SystemExit("El modelo no coincide con el SHA-256 esperado (ver modelos/LEEME.md).")
     trabajo, dist = RAIZ / "build", RAIZ / "dist"

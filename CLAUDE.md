@@ -17,6 +17,11 @@ afuera o deja de verse en el patio.
 - Vigilar todas las marcadas: `.venv\Scripts\python -m vigilancia [--mostrar]`; una sola: `--camara ID`; video grabado: `--camara ID --video archivo`
 - Visor en vivo: `.venv\Scripts\python -m vigilancia.visor --camara ID` o `--todas` (mosaico); `--calidad alta` usa el flujo principal.
 - Aviso de prueba: `.venv\Scripts\python -m vigilancia --probar-aviso`
+- Probar el aviso de versión nueva sin tocar los datos reales: `VIGILANCIA_DATOS` en una carpeta
+  temporal (vacía) y, antes de importar `vigilancia.interfaz`, poner `vigilancia.version.VERSION =
+  "1.0.0"` para simular una versión vieja (avisa de la última publicada); la versión real no
+  avisa; con `HTTPS_PROXY=http://127.0.0.1:1` se simula estar sin conexión. Borrar
+  `actualizaciones.json` entre pruebas (una consulta por día).
 - Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo` (2 cámaras simuladas; `--camaras 1..4`; `--casa-sola` = aviso de personas)
 - Zona del modo casa sola: `.venv\Scripts\python -m vigilancia.zonas --camara ID --personas`
 - Regenerar `docs/casa_sola.gif`: `.venv\Scripts\python -m vigilancia.demo --casa-sola --grabar casa.mp4` y el mismo
@@ -50,6 +55,11 @@ afuera o deja de verse en el patio.
 - `vigilancia/estado.py`: JSON por cámara en `%APPDATA%\Vigilancia\estado\` con lo que ve el motor (detecciones normalizadas, lado, último aviso), escrito de forma atómica; el visor lo lee.
 - `vigilancia/interfaz.py`: ventana Tkinter; lanza `vigilancia` (un proceso para todas las cámaras marcadas), `vigilancia.visor` y `vigilancia.zonas` como procesos hijos; lee los JSON de estado para las columnas Estado y Gato.
 - `vigilancia/demo.py`: escena inventada (OpenCV) + fotos de gato en `vigilancia/recursos/` (Chelsea CC0 y el gato del usuario, con transparencia), mismo detector y seguimiento; para el portfolio y para probar sin cámara. Con 2 o más cámaras usa `MotorVarias` con `CamaraSimulada` (la segunda es la escena espejada, con `espejar()` para las zonas); `--grabar` graba el mosaico armado con `Visor._componer` (sin ventana).
+- `vigilancia/version.py`: **la versión (un solo lugar)**, autor, enlaces y `CREDITOS` del «Acerca de».
+  `armar_release.py` la importa; `tests/test_acerca.py` revisa que los créditos coincidan con
+  «Licencias de terceros» del README.
+- `vigilancia/actualizaciones.py`: aviso de versión nueva (puro salvo `consultar()`), probado en
+  `tests/test_actualizaciones.py`. `vigilancia/acerca.py`: ventana «Acerca de» y la barra del aviso.
 - `Vigilancia.bat`: prepara el entorno la primera vez y abre la ventana.
 - `lanzador.py`: entrada del ejecutable; sin argumentos abre la ventana y con
   `--modulo X` corre un módulo de la lista permitida (motor, visor, zonas, demo).
@@ -117,6 +127,21 @@ afuera o deja de verse en el patio.
 - v1.1.0: varias cámaras en un proceso; la demo del ejecutable abre 2 cámaras simuladas.
 - v1.0.0: zip de ~102 MB (el `cv2.pyd` ocupa 86 MB, FFmpeg 39 MB, el modelo 34 MB). Probado
   descomprimido en una carpeta limpia, sin Python en el PATH y con una carpeta de datos vacía.
+
+- **Aviso de versión nueva** (mismo diseño que `Actualizaciones.cs` de Quita-nodos-3000): sólo la
+  ventana consulta `releases/latest`, en un hilo, 3 s después de abrir y como mucho una vez por
+  día; el motor no consulta nada. La fecha se anota antes de consultar (un intento fallido cuenta).
+  Sólo librería estándar (`urllib`, `json`), con los certificados de `certifi` (ya viene con
+  `requests`): con los de Windows, algunos servidores de GitHub fallaban al verificar
+  («unable to get issuer certificate», 2 de 5 consultas el 13/12/2026). Tope 5 s por operación, 10 s en total (la consulta corre en un hilo aparte) y 256 KB; si la
+  respuesta termina fuera de `api.github.com`, se descarta. El enlace se arma con la etiqueta
+  validada, nunca con el `html_url`. Las etiquetas de Release tienen que ser `vX.Y.Z`; borradores,
+  previas y otras etiquetas se ignoran. Estado en `%APPDATA%\Vigilancia\actualizaciones.json`.
+- La versión vive sólo en `vigilancia/version.py`; `armar_release.py` ya no la recibe por argumento
+  (si se le pasa una distinta, frena). El README ya dice que el aviso funciona «desde la 1.2.0»:
+  **el PR del próximo Release tiene que subir `VERSION` a 1.2.0** (y la etiqueta, `v1.2.0`).
+- `certifi` está fijado en `requirements.txt` (Dependabot lo actualiza) y figura en los créditos
+  (MPL-2.0); `armar_release.py` copia su licencia a la carpeta `licencias`.
 
 ## Cámara
 - XiongMai (XMEye), placas XM533/XM535 (informan marca "H264"). RTSP en 554 con Digest,
