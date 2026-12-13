@@ -41,7 +41,10 @@ afuera o deja de verse en el patio.
   clave `casa_sola`) y el comando `/casasola` (`interpretar_comando`, `comandos_del_chat`). Puro,
   probado en `tests/test_personas.py`. `MotorVarias(casa_sola=...)` y `cambiar_casa_sola()`.
   Alarma por cámara: `camaras_sin_alarma` (ids) en los mismos ajustes, `vigila(id)` y
-  `con_alarma(id, sí/no)`; casilla en «Editar cámara». Probado en `tests/test_alarma_personas.py`.
+  `con_alarma(id, sí/no)`; casilla en «Editar cámara». Modo `continuo` u `horario` (`desde`/`hasta`
+  "HH:MM", hora de Montevideo, `en_rango` cruza la medianoche; iguales = todo el día). El motor
+  calcula la hora con su `reloj` (`_alarma_activa`) y anota en el registro cuando entra o sale
+  del horario. Probado en `tests/test_alarma_personas.py`.
 - `vigilancia/icono.py`: ícono del gato en la barra de tareas (`identificar_proceso()` pone el
   AppUserModelID `Gurizzo.VigiaGatuno` antes de crear la ventana; `poner_icono()` hace
   `iconbitmap(default=.ico)` + `iconphoto`). El `.ico` está en `vigilancia/recursos/` (viaja con
@@ -197,6 +200,10 @@ afuera o deja de verse en el patio.
   (pies). El comando sólo vale si el chat **y** quien escribe (`from.id`) son el chat configurado
   (un chat privado: en un grupo no lo acepta de nadie) y para mensajes posteriores al arranque; mientras vigila, el motor consume los mensajes del bot, por eso
   «Detectar chat ID» puede no encontrar nada (la ventana lo avisa).
+- **Cómo funciona la alarma** (lo definió el usuario el 13/12/2026): vigila el patio (la zona de
+  personas de cada cámara, o la del patio si no se dibujó, y sólo en las cámaras con la alarma
+  prendida). Puede funcionar siempre o por horario, se guarda en `ajustes.yaml` y arranca
+  apagada.
 - **Alarma por cámara en `ajustes.yaml` y no en `camaras.yaml`** (13/12/2026): así se toma sin
   reiniciar la vigilancia (el motor ya relee esos ajustes) y una versión anterior de la app que
   abra la misma carpeta de datos no se rompe. Lista de cámaras *sin* alarma: vacía = todas, que

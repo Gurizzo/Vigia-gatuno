@@ -190,6 +190,12 @@ la persona recuadrada y el texto `🚨 Persona en el patio (cámara X) dd/mm/aaa
   chat configurado y quien escribe, así que en un grupo nadie puede cambiarlo; los demás
   mensajes se ignoran sin contestar. Para apagar esa opción: `comandos_telegram: false` en
   `config.yaml`.
+- **Cuándo**: «Siempre (continuo)», mientras el interruptor esté prendido, o «Por horario», en
+  un rango de horas en formato 24 h y hora de Montevideo, por ejemplo de 23:00 a 07:00. El rango
+  puede cruzar la medianoche, y si el inicio y el fin son iguales vale el día entero. Fuera del
+  horario no se buscan personas y el registro avisa cuando empieza o termina. Una configuración
+  de antes no tiene estos campos y queda en «Siempre», que es lo que hacía. `/casasola` contesta
+  con el horario.
 - **Por cámara**: el interruptor vale para todas las cámaras. Para dejar una afuera (por
   ejemplo, una que da a la calle), «Editar…» esa cámara y destildar **«Alarma de personas en
   esta cámara»**; la vigilancia lo toma sin reiniciar y en esa cámara ni siquiera se buscan
@@ -299,7 +305,7 @@ componente. No incluye nada de `%APPDATA%\Vigilancia` ni del `.env`.
 Prueban la lógica de cruce y ausencia con recorridos de gato inventados, el motor de varias
 cámaras con cámaras, detector y reloj simulados (turnos, caídas, avisos por cámara), el modo
 casa sola (imágenes seguidas, intervalo entre avisos, zona, interruptor apagado, alarma apagada
-en una sola cámara y el comando `/casasola` sólo desde el chat configurado), que una
+en una sola cámara, horario que cruza la medianoche en hora de Montevideo y el comando `/casasola` sólo desde el chat configurado), que una
 configuración vieja (sin los ajustes nuevos, o con campos de una versión más nueva) cargue
 igual, que el ícono de la barra de tareas viaje con el código, la
 configuración de cámaras con un llavero en memoria y el descubrimiento con respuestas ONVIF

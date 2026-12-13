@@ -31,7 +31,7 @@ from .dibujo import dibujar_zonas
 from .descubrimiento import CamaraEncontrada, ErrorOnvif, buscar_camaras, obtener_url_stream
 from .estado import leer_estado
 from .icono import identificar_proceso, poner_icono
-from .personas import ParametrosPersonas
+from .personas import CONTINUO, HORARIO, ParametrosPersonas, hora_valida
 from .configuracion import (CONGELADO, RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen, Camara,
                             validar_camara)
 
@@ -692,8 +692,24 @@ class VentanaPrincipal(tk.Tk):
                                              padx=(0 if columna == 0 else 10, 4))
             ttk.Spinbox(casa, from_=desde, to=hasta, textvariable=variable, width=5
                         ).grid(row=1, column=columna * 2 + 1, sticky="w", pady=(4, 0))
+        # Cuándo: siempre o por horario (hora de Montevideo, 24 h; puede cruzar la medianoche).
+        cuando = ttk.Frame(casa)
+        cuando.grid(row=2, column=0, columnspan=6, sticky="w", pady=(6, 0))
+        self.casa_modo = tk.StringVar(value=parametros.modo)
+        self.casa_desde = tk.StringVar(value=parametros.desde)
+        self.casa_hasta = tk.StringVar(value=parametros.hasta)
+        ttk.Label(cuando, text="Cuándo:").pack(side="left")
+        ttk.Radiobutton(cuando, text="Siempre (continuo)", value=CONTINUO,
+                        variable=self.casa_modo).pack(side="left", padx=(6, 0))
+        ttk.Radiobutton(cuando, text="Por horario, de", value=HORARIO,
+                        variable=self.casa_modo).pack(side="left", padx=(10, 4))
+        ttk.Entry(cuando, textvariable=self.casa_desde, width=6).pack(side="left")
+        ttk.Label(cuando, text="a").pack(side="left", padx=4)
+        ttk.Entry(cuando, textvariable=self.casa_hasta, width=6).pack(side="left")
+        ttk.Label(cuando, text="(24 h, hora de Montevideo)", foreground="gray"
+                  ).pack(side="left", padx=(6, 0))
         botones = ttk.Frame(casa)
-        botones.grid(row=2, column=0, columnspan=6, sticky="w", pady=(6, 0))
+        botones.grid(row=3, column=0, columnspan=6, sticky="w", pady=(6, 0))
         ttk.Button(botones, text="Guardar", command=self._guardar_casa_sola).pack(side="left")
         ttk.Button(botones, text="Dibujar zona de personas",
                    command=self._dibujar_zona_personas).pack(side="left", padx=4)
@@ -702,17 +718,23 @@ class VentanaPrincipal(tk.Tk):
             "Editar cámara → «Alarma de personas en esta cámara». Desde Telegram: /casasola on | off "
             "(sólo desde tu chat). Las fotos quedan en esta PC. Apuntá las cámaras sólo a tu "
             "terreno, no a la calle ni a los vecinos (Ley 18.331).")
-                  ).grid(row=3, column=0, columnspan=6, sticky="w", pady=(6, 0))
+                  ).grid(row=4, column=0, columnspan=6, sticky="w", pady=(6, 0))
         self._momento_ajustes = self.almacen.momento_ajustes()
 
     def _leer_casa_sola(self) -> ParametrosPersonas | None:
+        desde, hasta = hora_valida(self.casa_desde.get()), hora_valida(self.casa_hasta.get())
+        if not desde or not hasta:
+            messagebox.showwarning("Modo casa sola", "El horario va en formato 24 h, por ejemplo "
+                                   "23:00 a 07:00.", parent=self)
+            return None
         try:
             return ParametrosPersonas.desde_dict({
                 **self.almacen.casa_sola().como_dict(),  # conserva las cámaras sin alarma
                 "activo": self.casa_sola.get(),
                 "confianza_minima": self.casa_confianza.get() / 100,
                 "cuadros_seguidos": self.casa_cuadros.get(),
-                "minutos_entre_avisos": self.casa_minutos.get()})
+                "minutos_entre_avisos": self.casa_minutos.get(),
+                "modo": self.casa_modo.get(), "desde": desde, "hasta": hasta})
         except (tk.TclError, ValueError):
             messagebox.showwarning("Modo casa sola", "Revisá los números.", parent=self)
             return None
@@ -727,9 +749,12 @@ class VentanaPrincipal(tk.Tk):
         self.casa_confianza.set(round(parametros.confianza_minima * 100))
         self.casa_cuadros.set(parametros.cuadros_seguidos)
         self.casa_minutos.set(round(parametros.minutos_entre_avisos))
+        self.casa_desde.set(parametros.desde)
+        self.casa_hasta.set(parametros.hasta)
         self._registrar(
             f"Modo casa sola {'ACTIVADO' if parametros.activo else 'desactivado'} "
-            f"(confianza {parametros.confianza_minima:.0%}, {parametros.cuadros_seguidos} "
+            f"({parametros.describir_cuando()}, confianza {parametros.confianza_minima:.0%}, "
+            f"{parametros.cuadros_seguidos} "
             f"imágenes seguidas, {parametros.minutos_entre_avisos:g} min entre avisos)."
             + (" La vigilancia lo toma sin reiniciar." if self.vigilando else ""))
 

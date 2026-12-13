@@ -11,7 +11,10 @@ configurado.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+import re
+from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from .geometria import Punto, punto_en_poligono
 
@@ -25,6 +28,39 @@ APAGAR = "off"
 CONSULTAR = "estado"
 COMANDO = "/casasola"
 
+# Cuándo está activa la alarma (con el interruptor prendido).
+CONTINUO = "continuo"   # siempre
+HORARIO = "horario"     # sólo dentro de un rango de horas, que puede cruzar la medianoche
+ZONA_HORARIA = ZoneInfo("America/Montevideo")
+DESDE_POR_DEFECTO, HASTA_POR_DEFECTO = "23:00", "07:00"
+
+
+def hora_valida(texto) -> str | None:
+    """'7:5' no; '07:00' o '7:00' → '07:00'. Formato 24 h. Otra cosa → None."""
+    coincide = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(texto or ""))
+    if not coincide:
+        return None
+    horas, minutos = int(coincide.group(1)), int(coincide.group(2))
+    if horas > 23 or minutos > 59:
+        return None
+    return f"{horas:02d}:{minutos:02d}"
+
+
+def _minutos(hora: str) -> int:
+    horas, minutos = hora.split(":")
+    return int(horas) * 60 + int(minutos)
+
+
+def en_rango(momento: datetime, desde: str, hasta: str) -> bool:
+    """¿La hora de `momento` está en [desde, hasta)? Si desde > hasta, el rango cruza la
+    medianoche (23:00 a 07:00 = de noche). Si son iguales, vale el día entero."""
+    ahora, inicio, fin = momento.hour * 60 + momento.minute, _minutos(desde), _minutos(hasta)
+    if inicio == fin:
+        return True
+    if inicio < fin:
+        return inicio <= ahora < fin
+    return ahora >= inicio or ahora < fin
+
 
 @dataclass
 class ParametrosPersonas:
@@ -35,6 +71,11 @@ class ParametrosPersonas:
     # Cámaras con la alarma apagada (por id). Vacía = todas: así un ajustes.yaml viejo, sin
     # esta clave, se comporta igual que antes.
     camaras_sin_alarma: list[str] = field(default_factory=list)
+    # Continuo (siempre) o por horario, en hora de Montevideo. Los ajustes viejos no lo tienen:
+    # continuo, que es lo que hacía antes.
+    modo: str = CONTINUO
+    desde: str = DESDE_POR_DEFECTO
+    hasta: str = HASTA_POR_DEFECTO
 
     @classmethod
     def desde_dict(cls, datos: dict | None) -> "ParametrosPersonas":
@@ -49,24 +90,42 @@ class ParametrosPersonas:
                                                               base.cuadros_seguidos)))),
                 minutos_entre_avisos=min(240.0, max(0.0, float(datos.get(
                     "minutos_entre_avisos", base.minutos_entre_avisos)))),
-                camaras_sin_alarma=_lista_de_ids(datos.get("camaras_sin_alarma")))
+                camaras_sin_alarma=_lista_de_ids(datos.get("camaras_sin_alarma")),
+                modo=HORARIO if datos.get("modo") == HORARIO else CONTINUO,
+                desde=hora_valida(datos.get("desde")) or base.desde,
+                hasta=hora_valida(datos.get("hasta")) or base.hasta)
         except (TypeError, ValueError):
             return base
 
     def como_dict(self) -> dict:
         return asdict(self)
 
-    def vigila(self, id_camara: str) -> bool:
-        """¿Hay que buscar personas en esta cámara? (interruptor general y el de la cámara)"""
-        return self.activo and id_camara not in self.camaras_sin_alarma
+    def en_horario(self, momento: datetime | None = None) -> bool:
+        """¿Toca vigilar ahora? En modo continuo, siempre. `momento` sin zona = hora local."""
+        if self.modo != HORARIO:
+            return True
+        momento = momento or datetime.now(ZONA_HORARIA)
+        if momento.tzinfo is not None:
+            momento = momento.astimezone(ZONA_HORARIA)
+        return en_rango(momento, self.desde, self.hasta)
+
+    def vigila(self, id_camara: str, momento: datetime | None = None) -> bool:
+        """¿Hay que buscar personas en esta cámara? Interruptor general, el de la cámara y,
+        con `momento`, el horario."""
+        if not self.activo or id_camara in self.camaras_sin_alarma:
+            return False
+        return momento is None or self.en_horario(momento)
+
+    def describir_cuando(self) -> str:
+        return ("siempre" if self.modo != HORARIO
+                else f"de {self.desde} a {self.hasta} (hora de Montevideo)")
 
     def con_alarma(self, id_camara: str, prendida: bool) -> "ParametrosPersonas":
         """Copia con la alarma de esa cámara prendida o apagada."""
         sin = [i for i in self.camaras_sin_alarma if i != id_camara]
         if not prendida:
             sin.append(id_camara)
-        return ParametrosPersonas(self.activo, self.confianza_minima, self.cuadros_seguidos,
-                                  self.minutos_entre_avisos, sorted(sin))
+        return replace(self, camaras_sin_alarma=sorted(sin))
 
 
 def _lista_de_ids(valor) -> list[str]:
@@ -161,8 +220,9 @@ def comandos_del_chat(datos: dict, chat_id: str, desde: float) -> tuple[list[str
     return ordenes, proximo
 
 
-def respuesta_comando(activo: bool) -> str:
+def respuesta_comando(activo: bool, cuando: str = "siempre") -> str:
     if activo:
-        return ("🏠 Modo casa sola ACTIVADO: te aviso con foto si entra una persona.\n"
+        horario = "" if cuando == "siempre" else f" (vigila {cuando})"
+        return (f"🏠 Modo casa sola ACTIVADO{horario}: te aviso con foto si entra una persona.\n"
                 "Para apagarlo: /casasola off")
     return "🏠 Modo casa sola desactivado. Para prenderlo: /casasola on"

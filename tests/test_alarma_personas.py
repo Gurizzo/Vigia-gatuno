@@ -126,3 +126,117 @@ def test_con_dos_camaras_solo_avisa_la_que_tiene_la_alarma(tmp_path):
         reloj[0] += 0.25
     assert avisos == [("patio", PERSONA)]
     assert CLASE_PERSONA == 0  # COCO "person"
+
+
+# --- continuo o por horario (hora de Montevideo) -----------------------------------------------
+from datetime import datetime, timezone  # noqa: E402
+
+import pytest  # noqa: E402
+
+from vigilancia.personas import (CONTINUO, HORARIO, ZONA_HORARIA, en_rango,  # noqa: E402
+                                 hora_valida, respuesta_comando)
+
+
+def hora(hh, mm=0):
+    return datetime(2026, 12, 13, hh, mm, tzinfo=ZONA_HORARIA)
+
+
+@pytest.mark.parametrize("hh, mm, adentro", [
+    (23, 0, True), (23, 59, True), (0, 0, True), (3, 30, True), (6, 59, True),
+    (7, 0, False), (12, 0, False), (22, 59, False)])
+def test_rango_que_cruza_la_medianoche(hh, mm, adentro):
+    assert en_rango(hora(hh, mm), "23:00", "07:00") is adentro
+
+
+@pytest.mark.parametrize("hh, adentro", [(8, False), (9, True), (17, True), (18, False)])
+def test_rango_dentro_del_mismo_dia(hh, adentro):
+    assert en_rango(hora(hh), "09:00", "18:00") is adentro
+
+
+def test_rango_con_inicio_igual_al_fin_vale_el_dia_entero():
+    assert all(en_rango(hora(h), "08:00", "08:00") for h in range(24))
+
+
+def test_la_hora_es_la_de_montevideo():
+    """02:00 UTC = 23:00 del día anterior en Montevideo (UTC-3): dentro de 23:00 a 07:00."""
+    noche = ParametrosPersonas(activo=True, modo=HORARIO, desde="23:00", hasta="07:00")
+    assert noche.en_horario(datetime(2026, 12, 13, 2, 0, tzinfo=timezone.utc))
+    assert not noche.en_horario(datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc))  # 09:00
+
+
+def test_modo_continuo_vigila_a_cualquier_hora():
+    assert all(ACTIVO.vigila("patio", hora(h)) for h in range(24))
+    assert ACTIVO.modo == CONTINUO
+
+
+def test_por_horario_no_vigila_fuera_del_rango_ni_con_el_interruptor_apagado():
+    noche = ParametrosPersonas(activo=True, modo=HORARIO, desde="23:00", hasta="07:00")
+    assert noche.vigila("patio", hora(1)) and not noche.vigila("patio", hora(15))
+    assert not ParametrosPersonas(activo=False, modo=HORARIO).vigila("patio", hora(1))
+    assert not noche.con_alarma("patio", False).vigila("patio", hora(1))
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("23:00", "23:00"), ("7:00", "07:00"), (" 07:30 ", "07:30"), ("00:00", "00:00"),
+    ("24:00", None), ("12:60", None), ("7", None), ("7:5", None), ("", None), (None, None),
+    ("siete", None)])
+def test_hora_valida(texto, esperado):
+    assert hora_valida(texto) == esperado
+
+
+def test_por_defecto_apagada_y_continua():
+    base = ParametrosPersonas()
+    assert base.activo is False and base.modo == CONTINUO
+    assert (base.desde, base.hasta) == ("23:00", "07:00")
+
+
+def test_horario_invalido_en_el_archivo_usa_el_de_por_defecto():
+    raro = ParametrosPersonas.desde_dict({"modo": "a veces", "desde": "25:00", "hasta": 7})
+    assert raro.modo == CONTINUO and (raro.desde, raro.hasta) == ("23:00", "07:00")
+
+
+def test_ajustes_viejos_sin_horario_cargan_en_modo_continuo(tmp_path, llavero):  # noqa: F811
+    (tmp_path / "ajustes.yaml").write_text(yaml.safe_dump({"casa_sola": {
+        "activo": True, "confianza_minima": 0.6, "cuadros_seguidos": 4,
+        "minutos_entre_avisos": 15}}), encoding="utf-8")
+    parametros = Almacen(tmp_path, usar_env=False).casa_sola()
+    assert parametros.modo == CONTINUO and parametros.vigila("patio", hora(15))
+
+
+def test_horario_se_guarda_y_se_conserva_al_cambiar_desde_telegram(tmp_path, llavero):  # noqa: F811
+    almacen = Almacen(tmp_path, usar_env=False)
+    almacen.guardar_casa_sola(ParametrosPersonas(True, modo=HORARIO, desde="22:30", hasta="06:15"))
+    almacen.cambiar_casa_sola(False)
+    almacen.cambiar_alarma_camara("frente", False)
+    guardado = Almacen(tmp_path, usar_env=False).casa_sola()
+    assert (guardado.modo, guardado.desde, guardado.hasta) == (HORARIO, "22:30", "06:15")
+
+
+def test_respuesta_del_comando_dice_el_horario():
+    assert "de 23:00 a 07:00" in respuesta_comando(True, "de 23:00 a 07:00 (hora de Montevideo)")
+    assert "vigila" not in respuesta_comando(True)
+
+
+def _reloj_montevideo(hh, mm=0):
+    return datetime(2026, 12, 13, hh, mm, tzinfo=ZONA_HORARIA).timestamp()
+
+
+def test_motor_por_horario_avisa_solo_de_noche(tmp_path):
+    noche = ParametrosPersonas(True, 0.5, 3, 10, modo=HORARIO, desde="23:00", hasta="07:00")
+    motor, detector, avisos, _, avanzar = armar_motor(tmp_path, noche)
+    registro = []
+    motor.registrar = registro.append
+    detector.personas = [persona(0.5, 0.8)]
+    _poner_hora(motor, _reloj_montevideo(15))      # de tarde: ni busca personas
+    avanzar(5)
+    assert avisos == [] and detector.minimos is None
+    _poner_hora(motor, _reloj_montevideo(23, 30))  # de noche: avisa
+    avanzar(3)
+    assert [tipo for _, tipo, _ in avisos] == [PERSONA]
+    assert "Alarma de personas: empieza el horario, vigilando." in registro
+
+
+def _poner_hora(motor, segundos):
+    """armar_motor usa un reloj en una lista: se cambia la hora sin tocar nada más."""
+    celda = next(c for c in motor.reloj.__closure__ if isinstance(c.cell_contents, list))
+    celda.cell_contents[0] = segundos
