@@ -190,13 +190,30 @@ la persona recuadrada y el texto `🚨 Persona en el patio (cámara X) dd/mm/aaa
   chat configurado y quien escribe, así que en un grupo nadie puede cambiarlo; los demás
   mensajes se ignoran sin contestar. Para apagar esa opción: `comandos_telegram: false` en
   `config.yaml`.
+- **Cuándo**: «Siempre (continuo)», mientras el interruptor esté prendido, o «Por horario», en
+  un rango de horas en formato 24 h y hora de Montevideo, por ejemplo de 23:00 a 07:00. El rango
+  puede cruzar la medianoche, y si el inicio y el fin son iguales vale el día entero. Fuera del
+  horario no se buscan personas y el registro avisa cuando empieza o termina. Una configuración
+  de antes no tiene estos campos y queda en «Siempre», que es lo que hacía. `/casasola` contesta
+  con el horario. Si se edita `ajustes.yaml` a mano, las horas van **entre comillas**
+  (`desde: "23:00"`): sin comillas YAML lee `22:30` como un número. Igual la app lo entiende y
+  lo vuelve a guardar bien.
+- **Por cámara**: el interruptor vale para todas las cámaras. Para dejar una afuera (por
+  ejemplo, una que da a la calle), «Editar…» esa cámara y destildar **«Alarma de personas en
+  esta cámara»**; la vigilancia lo toma sin reiniciar y en esa cámara ni siquiera se buscan
+  personas. Se guarda con los demás ajustes del modo (`ajustes.yaml`, `camaras_sin_alarma`): una
+  configuración de antes no la tiene y la alarma vale para todas, sin reconfigurar nada.
 - **Zona**: «Dibujar zona de personas» (o `python -m vigilancia.zonas --camara ID --personas`).
   Si no se dibuja, se usa la zona del **patio**; `N` en la herramienta elige toda la imagen.
   Cuenta dónde están los pies: alguien en la vereda, del otro lado de la reja, no avisa.
 - **Contra falsos avisos**: la persona tiene que verse en varias imágenes seguidas (3 por
   defecto, ~1 s) con una confianza mínima (50 %), y entre dos avisos de la misma cámara pasan
   unos minutos (10). Las tres cosas se ajustan en la ventana.
-- **Sin costo extra de procesador**: el mismo detector da gatos y personas en una sola pasada.
+- **Sin costo extra de procesador**: el mismo detector da gatos y personas en una sola pasada
+  (medido el 13/12/2026 con una imagen de 2304×1296 y 4 hilos: 111-113 ms con o sin personas,
+  la diferencia es ruido de la medición).
+- **Qué queda guardado**: cada aviso de persona queda en el registro de la ventana y su foto en
+  `%APPDATA%\Vigilancia\evidencias`, igual que los avisos del gato.
 - Si la cámara llega a ver la vereda o la calle, dibujá la zona del patio (o dejá la
   predeterminada) para no recibir avisos por peatones.
 
@@ -289,8 +306,10 @@ componente. No incluye nada de `%APPDATA%\Vigilancia` ni del `.env`.
 
 Prueban la lógica de cruce y ausencia con recorridos de gato inventados, el motor de varias
 cámaras con cámaras, detector y reloj simulados (turnos, caídas, avisos por cámara), el modo
-casa sola (imágenes seguidas, intervalo entre avisos, zona, interruptor apagado y el comando
-`/casasola` sólo desde el chat configurado), la
+casa sola (imágenes seguidas, intervalo entre avisos, zona, interruptor apagado, alarma apagada
+en una sola cámara, horario que cruza la medianoche en hora de Montevideo y el comando `/casasola` sólo desde el chat configurado), que una
+configuración vieja (sin los ajustes nuevos, o con campos de una versión más nueva) cargue
+igual, que el ícono de la barra de tareas viaje con el código, la
 configuración de cámaras con un llavero en memoria y el descubrimiento con respuestas ONVIF
 simuladas, el aviso de versión nueva (comparación de versiones, etiquetas que no son de versión,
 una consulta por día, «Ahora no», respuestas inválidas o enormes, redirecciones a otro sitio y
@@ -302,6 +321,11 @@ credenciales reales.
 Las imágenes de las cámaras, las zonas y las cámaras se guardan en `%APPDATA%\Vigilancia`, fuera
 del repo; las contraseñas, en el Administrador de credenciales. Las fotos sólo salen de la PC
 hacia tu propio chat de Telegram.
+
+**Alarma de personas (modo casa sola):** las fotos de personas se tratan como las del gato:
+quedan en tu PC y van sólo a tu chat. La detección corre en la PC (el modelo no manda nada a
+ningún lado) y no reconoce caras ni identifica a nadie: sólo dice «hay una persona». Apuntá las
+cámaras a tu terreno y poné el cartel (ver «Modo casa sola»).
 
 **Aviso de versión nueva:** lo único más que la app consulta por Internet es
 `https://api.github.com/repos/Gurizzo/Vigia-gatuno/releases/latest`, al abrir la ventana y como
@@ -336,7 +360,7 @@ La app las muestra en **Ayuda → Acerca de** (o el enlace «Acerca de» abajo a
   distribuir el ejecutable bajo cualquier licencia (no va en el código de la app).
 - El gato de la segunda cámara (`vigilancia/recursos/gato_autor.png`) es **el gato del autor**,
   usado con su permiso: un recorte sin fondo y sin metadatos, hecho con OpenCV (GrabCut).
-- El logo (`docs/logo.svg`, `docs/logo.png` y el ícono `empaquetado/vigia_gatuno.ico`) es una
+- El logo (`docs/logo.svg`, `docs/logo.png` y el ícono `vigilancia/recursos/vigia_gatuno.ico`) es una
   ilustración propia inspirada en ese gato; va con la licencia MIT del repo.
 
 ## Licencia

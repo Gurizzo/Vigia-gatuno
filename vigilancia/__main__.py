@@ -245,7 +245,8 @@ def main() -> None:
                         casa_sola=almacen.casa_sola())
     motor.ajustar_detector(int(configuracion.detector.get("hilos", 0) or 0))
     if motor.casa_sola.activo:
-        print("Modo casa sola ACTIVADO: aviso si entra una persona.", flush=True)
+        print(f"Modo casa sola ACTIVADO ({motor.casa_sola.describir_cuando()}): aviso si entra "
+              "una persona.", flush=True)
     escucha = None if argumentos.video else escuchar_telegram(configuracion, almacen, telegram)
     try:
         if argumentos.video:

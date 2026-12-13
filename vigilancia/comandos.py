@@ -48,7 +48,7 @@ class EscuchaComandos:
             if orden != CONSULTAR:
                 self.registrar("Telegram: modo casa sola "
                                + ("activado." if parametros.activo else "desactivado."))
-            self.telegram.enviar(respuesta_comando(parametros.activo))
+            self.telegram.enviar(respuesta_comando(parametros.activo, parametros.describir_cuando()))
         return ordenes
 
     def _escuchar(self) -> None:

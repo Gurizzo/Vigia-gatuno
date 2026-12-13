@@ -13,6 +13,7 @@ para avisar, así se prueba con cámaras y detectores simulados (tests/test_moto
 from __future__ import annotations
 
 import time
+from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
@@ -20,7 +21,8 @@ from typing import Callable, Protocol
 import numpy as np
 
 from .estado import EstadoMotor, escribir_estado, normalizar
-from .personas import CLASE_PERSONA, PERSONA, TEXTO_AVISO, ParametrosPersonas, VigiaPersonas
+from .personas import (CLASE_PERSONA, PERSONA, TEXTO_AVISO, ZONA_HORARIA, ParametrosPersonas,
+                       VigiaPersonas)
 from .seguimiento import Evento, MonitorGato, Zonas
 
 CLASE_GATO = 15  # COCO "cat" (igual que detector.CLASE_GATO, sin importar OpenCV)
@@ -81,6 +83,7 @@ class MotorVarias:
         self.registrar = registrar
         # Modo casa sola: se puede cambiar mientras vigila (ventana o /casasola en Telegram).
         self.casa_sola = casa_sola or ParametrosPersonas()
+        self._en_horario: bool | None = None  # para avisar en el registro cuando cambia
         inicio = reloj()
         for camara in camaras:
             camara.personas = VigiaPersonas(camara.zonas.zona_personas)
@@ -153,7 +156,8 @@ class MotorVarias:
         camara.momento_anterior = momento
         camara.analizadas += 1
         alto, ancho = imagen.shape[:2]
-        detecciones, personas = self._detectar(imagen)
+        alarma = self._alarma_activa(camara)
+        detecciones, personas = self._detectar(imagen, alarma)
         puntos = [d.punto_de_apoyo(ancho, alto) for d in detecciones]
         eventos = camara.monitor.actualizar(momento, puntos)
         monitor = camara.monitor
@@ -162,7 +166,7 @@ class MotorVarias:
                                     normalizar(detecciones, ancho, alto),
                                     anterior.ultimo_aviso, anterior.momento_aviso,
                                     personas=normalizar(personas, ancho, alto),
-                                    casa_sola=self.casa_sola.activo)
+                                    casa_sola=alarma)
         if eventos:
             evidencia = (camara.dibujar_evidencia(camara, imagen, detecciones)
                          if camara.dibujar_evidencia else imagen)
@@ -170,14 +174,27 @@ class MotorVarias:
                 camara.avisar(evento.mensaje, evidencia, evento.tipo)
             camara.estado.ultimo_aviso = eventos[-1].mensaje
             camara.estado.momento_aviso = self.reloj()
-        self._avisar_personas(camara, imagen, momento, personas)
+        self._avisar_personas(camara, imagen, momento, personas, alarma)
         self._publicar(camara)
         return eventos
 
-    def _detectar(self, imagen: np.ndarray) -> tuple[list, list]:
+    def _alarma_activa(self, camara: CamaraVigilada) -> bool:
+        """Interruptor, cámara y horario (hora de Montevideo, según el reloj del motor)."""
+        ahora = datetime.fromtimestamp(self.reloj(), ZONA_HORARIA)
+        en_horario = self.casa_sola.activo and self.casa_sola.en_horario(ahora)
+        if self.casa_sola.activo and en_horario != self._en_horario:
+            if self._en_horario is not None:
+                self.registrar("Alarma de personas: " + (
+                    "empieza el horario, vigilando." if en_horario else
+                    f"fuera del horario ({self.casa_sola.describir_cuando()}), en pausa."))
+            self._en_horario = en_horario
+        return self.casa_sola.vigila(camara.id, ahora)
+
+    def _detectar(self, imagen: np.ndarray, alarma: bool) -> tuple[list, list]:
         """(gatos, personas). Con el modo casa sola, una sola pasada del modelo da las dos
-        clases: buscar personas no agrega otra detección por imagen."""
-        if not self.casa_sola.activo or not hasattr(self.detector, "detectar_clases"):
+        clases: buscar personas no agrega otra detección por imagen. En una cámara con la
+        alarma apagada no se buscan personas."""
+        if not alarma or not hasattr(self.detector, "detectar_clases"):
             return self.detector.detectar(imagen), []
         clases = self.detector.detectar_clases(imagen, {
             CLASE_GATO: getattr(self.detector, "confianza_minima", 0.35),
@@ -185,9 +202,12 @@ class MotorVarias:
         return clases.get(CLASE_GATO, []), clases.get(CLASE_PERSONA, [])
 
     def _avisar_personas(self, camara: CamaraVigilada, imagen: np.ndarray, momento: float,
-                         personas: list) -> None:
+                         personas: list, alarma: bool) -> None:
         alto, ancho = imagen.shape[:2]
-        avisar = camara.personas.actualizar(momento, personas, ancho, alto, self.casa_sola)
+        parametros = self.casa_sola
+        if not alarma:  # apagada en esta cámara o fuera del horario: como el interruptor
+            parametros = ParametrosPersonas(activo=False)
+        avisar = camara.personas.actualizar(momento, personas, ancho, alto, parametros)
         if not avisar:
             return
         foto = camara.dibujar_personas(camara, imagen, avisar) if camara.dibujar_personas else imagen
@@ -197,8 +217,19 @@ class MotorVarias:
 
     def cambiar_casa_sola(self, parametros: ParametrosPersonas) -> None:
         if parametros.activo != self.casa_sola.activo:
-            self.registrar("Modo casa sola " + ("ACTIVADO: aviso si entra una persona."
-                                                if parametros.activo else "desactivado."))
+            self.registrar("Modo casa sola " + (
+                f"ACTIVADO ({parametros.describir_cuando()}): aviso si entra una persona."
+                if parametros.activo else "desactivado."))
+        elif parametros.activo and (parametros.modo, parametros.desde, parametros.hasta) != (
+                self.casa_sola.modo, self.casa_sola.desde, self.casa_sola.hasta):
+            self.registrar(f"Alarma de personas: ahora vigila {parametros.describir_cuando()}.")
+        self._en_horario = None
+        for camara in self.camaras:
+            antes = camara.id not in self.casa_sola.camaras_sin_alarma
+            ahora = camara.id not in parametros.camaras_sin_alarma
+            if antes != ahora:
+                self.registrar(f"Alarma de personas en «{camara.nombre}»: "
+                               + ("prendida." if ahora else "apagada."))
         self.casa_sola = parametros
 
     def _publicar(self, camara: CamaraVigilada) -> None:
