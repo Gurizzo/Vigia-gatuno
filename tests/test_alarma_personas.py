@@ -222,7 +222,8 @@ def _reloj_montevideo(hh, mm=0):
 
 
 def test_motor_por_horario_avisa_solo_de_noche(tmp_path):
-    noche = ParametrosPersonas(True, 0.5, 3, 10, modo=HORARIO, desde="23:00", hasta="07:00")
+    noche = ParametrosPersonas(True, 0.5, 3, 10, modo=HORARIO, desde="23:00", hasta="07:00",
+                               movimiento_minimo=0)
     motor, detector, avisos, _, avanzar = armar_motor(tmp_path, noche)
     registro = []
     motor.registrar = registro.append

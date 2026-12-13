@@ -59,3 +59,12 @@ def test_estado_con_valores_de_numpy_se_escribe(tmp_path):
     estado = leer_estado(archivo)
     assert estado.detecciones[0][:2] == pytest.approx((0.1, 0.2))
     assert abs(estado.personas[0][4] - 0.8) < 1e-6
+
+
+def test_texto_gatos_dice_cuantos_ve_y_no_confunde_con_armado():
+    from vigilancia.estado import texto_gatos
+    assert texto_gatos(3, "adentro", True) == "3 gatos a la vista"
+    assert texto_gatos(1, "adentro") == "1 gato a la vista"
+    assert texto_gatos(2, "afuera", True) == "2 gatos a la vista - uno AFUERA del portón"
+    assert texto_gatos(0, "", True) == "ningún gato a la vista (avisa si sigue así)"
+    assert texto_gatos(0, "", False) == "ningún gato a la vista"

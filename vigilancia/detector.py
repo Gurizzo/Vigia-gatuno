@@ -1,6 +1,12 @@
 """Detector de gatos con YOLOX (modelo ONNX del OpenCV Model Zoo, licencia Apache-2.0).
 
 Corre local, en el procesador, con el módulo DNN de OpenCV. Clase COCO 15 = "cat".
+
+Para la escena entera de una cámara (`detectar_escena`) la imagen se puede partir en un
+mosaico de recortes superpuestos: el modelo trabaja a 640 px y una imagen de 2304 px reducida
+a 640 deja al gato, visto desde arriba, en unos pocos píxeles. Las cajas de todos los recortes
+se unen con NMS (ver `unir_cajas`). Ahí también se filtran las personas falsas: una caja es
+persona sólo si «persona» le gana a gato y a perro, y no se solapa con un animal.
 """
 
 from __future__ import annotations
@@ -13,11 +19,19 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+CLASE_PERSONA = 0
 CLASE_GATO = 15
+CLASE_PERRO = 16
 # Vehículos de COCO (para el aviso de llegada al portón): ver porton.CLASES_VEHICULO.
 from .porton import CLASES_VEHICULO  # noqa: E402,F401
 TAMANIO_ENTRADA = 640
 ESTRIDES = (8, 16, 32)
+# Orden de los colores que espera el modelo. YOLOX se entrenó con imágenes BGR (como las lee
+# OpenCV); medido en la cámara real, con RGB el gato sacaba puntajes mucho más bajos.
+BGR, RGB = "bgr", "rgb"
+SOLAPE_MOSAICO = 0.2      # fracción de cada recorte que se repite con el vecino
+UMBRAL_ANIMAL = 0.25      # un animal con este puntaje ya anula una «persona» encima suyo
+SOLAPE_PERSONA_ANIMAL = 0.3  # parte de la caja de la persona tapada por el animal
 
 
 @dataclass
@@ -34,14 +48,96 @@ class Deteccion:
         return ((self.x1 + self.x2) / 2 / ancho, self.y2 / alto)
 
 
+def recortes_mosaico(ancho: int, alto: int, piezas: int,
+                     solape: float = SOLAPE_MOSAICO) -> list[tuple[int, int, int, int]]:
+    """Recortes (x, y, ancho, alto) en píxeles que cubren la imagen con `piezas` pedazos.
+
+    Se elige la grilla (columnas × filas = piezas) que deja los recortes más cuadrados, porque
+    el modelo trabaja con una entrada cuadrada. Cada recorte se superpone `solape` con el
+    vecino, así un gato justo en el borde entra entero en alguno.
+    """
+    piezas = max(1, int(piezas))
+    if piezas == 1:
+        return [(0, 0, ancho, alto)]
+
+    def medidas(columnas: int, filas: int) -> tuple[int, int]:
+        return (int(round(ancho / (columnas - (columnas - 1) * solape))),
+                int(round(alto / (filas - (filas - 1) * solape))))
+
+    grillas = [(c, piezas // c) for c in range(1, piezas + 1) if piezas % c == 0]
+    columnas, filas = min(grillas, key=lambda g: abs(np.log(medidas(*g)[0] / medidas(*g)[1])))
+    ancho_recorte, alto_recorte = medidas(columnas, filas)
+    xs = np.linspace(0, ancho - ancho_recorte, columnas).round().astype(int) if columnas > 1 else [0]
+    ys = np.linspace(0, alto - alto_recorte, filas).round().astype(int) if filas > 1 else [0]
+    return [(int(x), int(y), min(ancho_recorte, ancho - int(x)), min(alto_recorte, alto - int(y)))
+            for y in ys for x in xs]
+
+
+def _area(caja) -> float:
+    return max(0.0, caja[2] - caja[0]) * max(0.0, caja[3] - caja[1])
+
+
+def _interseccion(a, b) -> float:
+    return _area((max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])))
+
+
+def unir_cajas(cajas: np.ndarray, puntajes: np.ndarray, umbral_iou: float = 0.45,
+               contenida: float = 0.7) -> list[int]:
+    """Índices de las cajas que quedan (de mayor a menor puntaje) al unir los recortes.
+
+    NMS común (se descarta la que se solapa más de `umbral_iou` con una mejor) y además se
+    descarta la caja que queda adentro de otra mejor en más de `contenida` de su área: en el
+    borde de un recorte el modelo ve medio gato y da una caja chica dentro de la del gato
+    entero que vio el recorte vecino.
+    """
+    orden = np.argsort(-np.asarray(puntajes, dtype=float), kind="stable")
+    quedan: list[int] = []
+    for i in orden:
+        caja = cajas[i]
+        area = _area(caja)
+        repetida = False
+        for j in quedan:
+            comun = _interseccion(caja, cajas[j])
+            union = area + _area(cajas[j]) - comun
+            if (union > 0 and comun / union > umbral_iou) or (area > 0 and comun / area > contenida):
+                repetida = True
+                break
+        if not repetida:
+            quedan.append(int(i))
+    return quedan
+
+
+def descartar_personas_sobre_animales(personas: list["Deteccion"], animales: list["Deteccion"],
+                                      solape: float = SOLAPE_PERSONA_ANIMAL) -> list["Deteccion"]:
+    """Saca las personas cuya caja está tapada (más de `solape` de su área) por un gato o perro:
+    visto desde arriba, un gato caminando a veces le da «persona» al modelo."""
+    def tapada(persona: Deteccion) -> bool:
+        caja = (persona.x1, persona.y1, persona.x2, persona.y2)
+        area = _area(caja)
+        return area > 0 and any(
+            _interseccion(caja, (a.x1, a.y1, a.x2, a.y2)) / area > solape for a in animales)
+    return [p for p in personas if not tapada(p)]
+
+
 class DetectorGatos:
-    def __init__(self, ruta_modelo: str | Path, confianza_minima: float = 0.35) -> None:
+    def __init__(self, ruta_modelo: str | Path, confianza_minima: float = 0.35,
+                 mosaico: int = 1, perro_es_gato: bool = True, colores: str = BGR) -> None:
         ruta_modelo = Path(ruta_modelo)
         if not ruta_modelo.exists():
             raise SystemExit(f"No está el modelo {ruta_modelo}. Ver modelos/LEEME.md para bajarlo.")
         self._red = cv2.dnn.readNet(str(ruta_modelo))
         self.confianza_minima = confianza_minima
+        # Recortes por imagen en detectar_escena (1 = la imagen entera, como antes).
+        self.mosaico = max(1, int(mosaico))
+        # En el patio no hay perros: un gato visto desde arriba muchas veces sale «perro».
+        self.perro_es_gato = bool(perro_es_gato)
+        self.colores = RGB if str(colores).lower() == RGB else BGR
         self._grillas, self._estrides = self._armar_grillas()
+
+    @property
+    def pasadas_por_imagen(self) -> int:
+        """Cuántas veces corre el modelo por cada imagen de una cámara (para los hilos)."""
+        return self.mosaico
 
     @staticmethod
     def _armar_grillas() -> tuple[np.ndarray, np.ndarray]:
@@ -57,15 +153,18 @@ class DetectorGatos:
     def medir(self, veces: int = 2) -> float:
         """Segundos que tarda una detección (con una imagen inventada del tamaño de la cámara)."""
         imagen = np.full((1296, 2304, 3), 114, np.uint8)
-        self.detectar(imagen)  # la primera siempre tarda más
+        self.detectar_escena(imagen, {CLASE_GATO: self.confianza_minima})  # la primera tarda más
         inicio = time.perf_counter()
         for _ in range(veces):
-            self.detectar(imagen)
+            self.detectar_escena(imagen, {CLASE_GATO: self.confianza_minima})
         return (time.perf_counter() - inicio) / veces
 
     def ajustar_hilos(self, detecciones_por_segundo: float, hilos: int = 0,
                       ocupacion: float = 0.6) -> tuple[int, float]:
-        """Elige cuántos hilos usa el detector. Devuelve (hilos, segundos por detección).
+        """Elige cuántos hilos usa el detector. Devuelve (hilos, segundos por imagen).
+
+        `detecciones_por_segundo` son imágenes por segundo (con el mosaico, cada una son
+        varias pasadas del modelo: `medir` ya las incluye).
 
         Más hilos detectan más rápido pero gastan más procesador en total (medido en una PC
         de 16 hilos: 1 hilo = 317 ms y 0,33 s de CPU; 16 hilos = 51 ms y 0,72 s de CPU). Por eso
@@ -85,46 +184,102 @@ class DetectorGatos:
         return candidatos[-1], segundos
 
     def detectar(self, imagen_bgr: np.ndarray) -> list[Deteccion]:
-        """Gatos con la confianza mínima configurada."""
-        return self.detectar_clases(imagen_bgr, {CLASE_GATO: self.confianza_minima})[CLASE_GATO]
+        """Gatos de la escena (con el mosaico) con la confianza mínima configurada."""
+        return self.detectar_escena(imagen_bgr, {CLASE_GATO: self.confianza_minima})[CLASE_GATO]
 
     def detectar_clases(self, imagen_bgr: np.ndarray,
                         minimos: dict[int, float]) -> dict[int, list[Deteccion]]:
         """Una sola pasada del modelo para varias clases, cada una con su confianza mínima.
 
         Devuelve {clase: detecciones}. Sirve para buscar gatos y vehículos en la misma imagen
-        sin pagar dos veces el detector.
+        sin pagar dos veces el detector. La usa el riel del portón, que ya recorta la imagen.
         """
+        return self._detectar(imagen_bgr, minimos, 1)
+
+    def detectar_escena(self, imagen_bgr: np.ndarray,
+                        minimos: dict[int, float]) -> dict[int, list[Deteccion]]:
+        """Como detectar_clases, para la imagen entera de una cámara: con el mosaico
+        configurado. Lo usa el motor en cada imagen."""
+        return self._detectar(imagen_bgr, minimos, self.mosaico)
+
+    def _detectar(self, imagen_bgr: np.ndarray, minimos: dict[int, float],
+                  piezas: int) -> dict[int, list[Deteccion]]:
+        """Corre el modelo en cada recorte, une las cajas y aplica perro como gato y el filtro
+        de personas falsas."""
+        alto, ancho = imagen_bgr.shape[:2]
+        partes = []
+        for x, y, w, h in recortes_mosaico(ancho, alto, piezas):
+            cajas, probabilidades = self._pasada(imagen_bgr[y:y + h, x:x + w])
+            partes.append((cajas + np.array([x, y, x, y], np.float32), probabilidades))
+        cajas = np.concatenate([p[0] for p in partes])
+        probabilidades = np.concatenate([p[1] for p in partes])
+
+        gato = probabilidades[:, CLASE_GATO]
+        perro = probabilidades[:, CLASE_PERRO]
+        if self.perro_es_gato:
+            gato = np.maximum(gato, perro)
+        resultado = {}
+        for clase, minimo in minimos.items():
+            if clase == CLASE_GATO:
+                puntajes = gato
+            elif clase == CLASE_PERSONA:
+                # Persona sólo donde «persona» es la clase más alta frente a gato y perro.
+                persona = probabilidades[:, CLASE_PERSONA]
+                puntajes = np.where(persona >= np.maximum(gato, perro), persona, 0.0)
+            else:
+                puntajes = probabilidades[:, clase]
+            resultado[clase] = self._de_clase(cajas, puntajes, minimo, clase)
+        if resultado.get(CLASE_PERSONA):
+            animales = self._de_clase(cajas, np.maximum(gato, perro), UMBRAL_ANIMAL, CLASE_GATO)
+            resultado[CLASE_PERSONA] = descartar_personas_sobre_animales(
+                resultado[CLASE_PERSONA], animales)
+        return resultado
+
+    def _pasada(self, imagen_bgr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Una pasada del modelo: (cajas x1, y1, x2, y2 en píxeles de la imagen, puntajes por
+        clase = objeto × clase). Sólo las anclas con algún puntaje que pueda servir."""
         alto, ancho = imagen_bgr.shape[:2]
         escala = min(TAMANIO_ENTRADA / alto, TAMANIO_ENTRADA / ancho)
         nuevo_alto, nuevo_ancho = int(alto * escala), int(ancho * escala)
         lienzo = np.full((TAMANIO_ENTRADA, TAMANIO_ENTRADA, 3), 114, dtype=np.uint8)
         lienzo[:nuevo_alto, :nuevo_ancho] = cv2.resize(imagen_bgr, (nuevo_ancho, nuevo_alto))
-        entrada = cv2.cvtColor(lienzo, cv2.COLOR_BGR2RGB).transpose(2, 0, 1)[None].astype(np.float32)
+        if self.colores == RGB:
+            lienzo = cv2.cvtColor(lienzo, cv2.COLOR_BGR2RGB)
+        entrada = lienzo.transpose(2, 0, 1)[None].astype(np.float32)
 
         self._red.setInput(entrada)
         salida = self._red.forward()[0]
-        return {clase: self._filtrar(salida, clase, minimo, escala, ancho, alto)
-                for clase, minimo in minimos.items()}
+        probabilidades = salida[:, 5:] * salida[:, 4:5]
+        utiles = probabilidades.max(axis=1) >= 0.05
+        filas = salida[utiles]
+        centros = (filas[:, :2] + self._grillas[utiles]) * self._estrides[utiles]
+        medidas = np.exp(filas[:, 2:4]) * self._estrides[utiles]
+        cajas = np.concatenate((centros - medidas / 2, centros + medidas / 2), axis=1) / escala
+        cajas[:, [0, 2]] = cajas[:, [0, 2]].clip(0, ancho)
+        cajas[:, [1, 3]] = cajas[:, [1, 3]].clip(0, alto)
+        return cajas.astype(np.float32), probabilidades[utiles]
 
-    def _filtrar(self, salida: np.ndarray, clase: int, minimo: float, escala: float,
-                 ancho: int, alto: int) -> list[Deteccion]:
-        puntajes = salida[:, 4] * salida[:, 5 + clase]
+    @staticmethod
+    def _de_clase(cajas: np.ndarray, puntajes: np.ndarray, minimo: float,
+                  clase: int) -> list[Deteccion]:
         candidatos = puntajes >= minimo
         if not np.any(candidatos):
             return []
-        filas = salida[candidatos]
-        puntajes = puntajes[candidatos]
-        centros = (filas[:, :2] + self._grillas[candidatos]) * self._estrides[candidatos]
-        medidas = np.exp(filas[:, 2:4]) * self._estrides[candidatos]
-        cajas = np.concatenate((centros - medidas / 2, medidas), axis=1) / escala  # x, y, w, h
+        cajas, puntajes = cajas[candidatos], puntajes[candidatos]
+        # float() de Python: con numpy.float32 el JSON de estado (estado.py) fallaba.
+        return [Deteccion(float(cajas[i][0]), float(cajas[i][1]), float(cajas[i][2]),
+                          float(cajas[i][3]), float(puntajes[i]), clase)
+                for i in unir_cajas(cajas, puntajes)]
 
-        indices = cv2.dnn.NMSBoxes(cajas.tolist(), puntajes.tolist(), minimo, 0.45)
-        detecciones = []
-        for i in np.array(indices).flatten():
-            x, y, w, h = cajas[i]
-            # float() de Python: con numpy.float32 el JSON de estado (estado.py) fallaba.
-            detecciones.append(Deteccion(float(max(0.0, x)), float(max(0.0, y)),
-                                         float(min(ancho, x + w)), float(min(alto, y + h)),
-                                         float(puntajes[i]), clase))
-        return detecciones
+
+def desde_configuracion(raiz: Path, datos: dict) -> DetectorGatos:
+    """El detector según la sección `detector` de config.yaml. Las claves nuevas (mosaico,
+    perro_es_gato, colores) son opcionales: un config.yaml viejo se lee igual."""
+    try:
+        mosaico = int(datos.get("mosaico", 1) or 1)
+    except (TypeError, ValueError):
+        mosaico = 1
+    return DetectorGatos(Path(raiz) / datos["modelo"], float(datos.get("confianza_minima", 0.35)),
+                         mosaico=min(8, max(1, mosaico)),
+                         perro_es_gato=datos.get("perro_es_gato", True) is not False,
+                         colores=datos.get("colores", BGR))

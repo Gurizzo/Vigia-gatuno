@@ -29,7 +29,7 @@ from .alertas import AvisoTelegram, armar_leyenda, guardar_evidencia, imagen_de_
 from .camara import capturar_una_imagen
 from .dibujo import dibujar_zonas
 from .descubrimiento import CamaraEncontrada, ErrorOnvif, buscar_camaras, obtener_url_stream
-from .estado import leer_estado
+from .estado import leer_estado, texto_gatos
 from .pantallas import area_de_trabajo
 from .icono import identificar_proceso, poner_icono
 from .personas import CONTINUO, HORARIO, ParametrosPersonas, hora_valida
@@ -620,7 +620,7 @@ class VentanaPrincipal(tk.Tk):
             return "Conectando…", ""
         if not estado.conectada:
             return "Sin imagen", ""
-        gato = (estado.lado or "sin ver") + (" (armado)" if estado.armado else "")
+        gato = texto_gatos(len(estado.detecciones), estado.lado, estado.armado)
         if estado.riel:
             gato += f" · riel: {estado.riel}"
         return "Vigilando", gato

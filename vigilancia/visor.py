@@ -28,7 +28,7 @@ from .camara import LectorCamara
 from .configuracion import Almacen, elegir_camara
 from .dibujo import (ROJO, dibujar_detecciones_en_vista, dibujar_personas_en_vista,
                      dibujar_zonas_en_vista, sin_tildes, texto_con_borde)
-from .estado import EstadoMotor, leer_estado
+from .estado import EstadoMotor, leer_estado, texto_gatos
 from .pantallas import (activar_dpi, area_de_trabajo, area_para_imagen, bordes_de_ventana,
                         maximizada)
 from .seguimiento import Zonas
@@ -222,7 +222,8 @@ class Visor:
         ahora = time.time()
         if estado and estado.vigente(ahora):
             dibujar_detecciones_en_vista(lienzo, t, estado.detecciones_vigentes(ahora))
-            linea = f"gato: {estado.lado or 'sin ver'}{' (armado)' if estado.armado else ''}"
+            linea = sin_tildes(texto_gatos(len(estado.detecciones_vigentes(ahora)), estado.lado,
+                                            estado.armado))
             if estado.casa_sola:
                 dibujar_personas_en_vista(lienzo, t, estado.personas_vigentes(ahora),
                                           fuente.zonas.zona_personas if fuente.zonas else ())
