@@ -22,8 +22,9 @@ afuera o deja de verse en el patio.
   "1.0.0"` para simular una versión vieja (avisa de la última publicada); la versión real no
   avisa; con `HTTPS_PROXY=http://127.0.0.1:1` se simula estar sin conexión. Borrar
   `actualizaciones.json` entre pruebas (una consulta por día).
-- Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo` (2 cámaras simuladas; `--camaras 1..4`; `--casa-sola` = aviso de personas)
+- Modo demo (sin cámara): `.venv\Scripts\python -m vigilancia.demo` (2 cámaras simuladas; `--camaras 1..4`; `--casa-sola` = aviso de personas; `--porton` = aviso de llegada)
 - Zona del modo casa sola: `.venv\Scripts\python -m vigilancia.zonas --camara ID --personas`
+- Zonas del portón (riel y llegada): `.venv\Scripts\python -m vigilancia.zonas --camara ID --porton`
 - Regenerar `docs/casa_sola.gif`: `.venv\Scripts\python -m vigilancia.demo --casa-sola --grabar casa.mp4` y el mismo
   `ffmpeg` de abajo con `scale=640:-1`. Revisar todos los cuadros.
 - Regenerar `docs/demo.gif` (mosaico de 2 cámaras, en tiempo real, ~17 s): `.venv\Scripts\python -m vigilancia.demo --grabar demo.mp4` y después
@@ -53,6 +54,11 @@ afuera o deja de verse en el patio.
   sólo obedece al chat configurado.
 - `vigilancia/demo_casa_sola.py`: demo con una persona dibujada (formas con degradé: planas no las
   detecta) que pasa por la vereda y entra al patio.
+- `vigilancia/porton.py`: aviso al llegar en auto (PR #10, que quedó en `feat/porton-aviso`; llegó a `main` el 13/12/2026 junto con la casa sola y la alarma de personas). `ObservadorRiel` (LIBRE/GATO/DUDA),
+  `DetectorLlegada` (vehículos seguidos en la zona de llegada: quieto o acercándose N s = llegó),
+  `VigiaPorton` (une los dos dentro del motor) y `ParametrosPorton` (ventana → `ajustes.yaml`, clave `porton`).
+  Puro (sólo numpy), probado en `tests/test_porton.py`. `MotorVarias(porton=...)` lo llama en `analizar`.
+- `vigilancia/demo_porton.py`: demo del aviso (patio con el gato en el riel + calle con autos dibujados, sin matrícula).
 - `vigilancia/alertas.py`: foto de evidencia, Telegram (`sendPhoto` con leyenda; si falla, `sendMessage`) y notificación de Windows. Probado con Telegram simulado en `tests/test_alertas.py`.
 - `vigilancia/zonas.py`: herramienta para dibujar el patio y el portón.
 - `vigilancia/configuracion.py`: `config.yaml` (parámetros) y `Almacen`: cámaras, zonas y Telegram en `%APPDATA%\Vigilancia` (o `VIGILANCIA_DATOS`), más la cámara opcional del `.env`.
@@ -218,8 +224,35 @@ afuera o deja de verse en el patio.
   `numpy.float32` el JSON de estado fallaba y el motor se caía la primera vez que veía algo
   (encontrado al probar el modo casa sola con la cámara real el 11/12/2026).
 
+- **Aviso al llegar en auto** (fase 1, sin hardware nuevo; la app no controla el portón ni lee
+  matrículas): zonas `riel` y `llegada` opcionales en el mismo YAML de zonas (las viejas siguen
+  andando). El riel se recorta (más alto arriba: un gato sentado sobresale) y se parte en hasta
+  3 tramos cuadrados: medido en la cámara real con el recorte del gato, 80 px de alto se ve 5/5
+  (con el recorte entero, 100 px se veía 2/5). Se analiza como mucho 1 vez por segundo (2,5
+  núcleos en vez de 1,9). **Ante la duda nunca "libre"**: cámara del riel caída, imagen oscura o
+  sin contraste, confianza entre 0,12 y la sensibilidad, o menos de 3 imágenes claras → DUDA.
+  Los vehículos que ya estaban al arrancar no avisan. En la cámara de llegada una sola pasada
+  del detector da gatos y vehículos (`DetectorGatos.detectar_clases`).
+- La demo del portón usa autos dibujados con OpenCV y sombreado (planos no los detecta): de
+  ~300 px de largo dan 83-89 %.
+- **Portón y casa sola juntos** (13/12/2026; el PR #10 se había mergeado a `feat/porton-aviso` y
+  no a `main`): `MotorVarias._detectar` arma **una sola pasada** del modelo por imagen con las
+  clases que hagan falta: gato siempre, persona si la alarma vigila esa cámara en ese momento y
+  vehículos en la cámara de llegada. Sin clases extra usa `detectar()` (los detectores simulados
+  de las pruebas viejas no tienen `detectar_clases`). Las zonas `personas`, `riel` y `llegada`
+  conviven en el mismo YAML y redibujar el patio conserva las tres. `ajustes.yaml` guarda
+  `porton` y `casa_sola` con lectura y escritura atómica (`_escribir_ajustes`): guardar una no
+  pisa la otra. `tests/test_porton_y_personas.py` carga una carpeta de datos como la deja
+  `feat/porton-riel` (además se probó escribiéndola con el código real de esa rama).
+- **La ventana entra en la pantalla** (`_entrar_en_pantalla`): con los dos recuadros pide ~940 px
+  de alto y en 1920×1080 quedaba tapada por la barra de tareas. Al abrir se sube y, si hace
+  falta, se achica al área de trabajo de su monitor; se recorta el registro y el pie con «Acerca
+  de» queda a la vista. Si se suman más recuadros, pasar los avisos a pestañas.
+
 ## Pendientes
 - Modo casa sola: medir de día y de noche con una persona real en el patio.
 - `alertas.dias_evidencias` (0 = no borrar) borra las fotos de evidencia viejas al arrancar y cada
   hora (`borrar_evidencias_viejas`); el README recomienda 30 días, el cartel y la Ley 18.331.
+- Aviso de llegada: medir con el gato real acostado en el riel, de día y de noche (hasta ahora
+  sólo con el recorte pegado). Ver si los autos se detectan a través de las rejas del portón.
 - Si hay falsos avisos de noche, evaluar subir `confianza_minima` o usar el flujo principal.

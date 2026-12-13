@@ -23,6 +23,7 @@ import numpy as np
 from .estado import EstadoMotor, escribir_estado, normalizar
 from .personas import (CLASE_PERSONA, PERSONA, TEXTO_AVISO, ZONA_HORARIA, ParametrosPersonas,
                        VigiaPersonas)
+from .porton import CLASES_VEHICULO, LLEGADA, VigiaPorton
 from .seguimiento import Evento, MonitorGato, Zonas
 
 CLASE_GATO = 15  # COCO "cat" (igual que detector.CLASE_GATO, sin importar OpenCV)
@@ -71,7 +72,8 @@ class MotorVarias:
                  segundos_imagen_vieja: float = 10.0, minutos_aviso_caida: float = 5.0,
                  reloj: Callable[[], float] = time.time,
                  registrar: Callable[[str], None] = print,
-                 casa_sola: ParametrosPersonas | None = None) -> None:
+                 casa_sola: ParametrosPersonas | None = None,
+                 porton: VigiaPorton | None = None) -> None:
         if not camaras:
             raise ValueError("No hay cámaras para vigilar.")
         self.camaras = camaras
@@ -84,6 +86,7 @@ class MotorVarias:
         # Modo casa sola: se puede cambiar mientras vigila (ventana o /casasola en Telegram).
         self.casa_sola = casa_sola or ParametrosPersonas()
         self._en_horario: bool | None = None  # para avisar en el registro cuando cambia
+        self.porton = porton  # aviso de llegada al portón (opcional, ver porton.py)
         inicio = reloj()
         for camara in camaras:
             camara.personas = VigiaPersonas(camara.zonas.zona_personas)
@@ -157,7 +160,9 @@ class MotorVarias:
         camara.analizadas += 1
         alto, ancho = imagen.shape[:2]
         alarma = self._alarma_activa(camara)
-        detecciones, personas = self._detectar(imagen, alarma)
+        porton = self.porton
+        es_llegada = porton is not None and camara.id == porton.parametros.camara_llegada
+        detecciones, personas, vehiculos = self._detectar(imagen, alarma, es_llegada)
         puntos = [d.punto_de_apoyo(ancho, alto) for d in detecciones]
         eventos = camara.monitor.actualizar(momento, puntos)
         monitor = camara.monitor
@@ -175,6 +180,8 @@ class MotorVarias:
             camara.estado.ultimo_aviso = eventos[-1].mensaje
             camara.estado.momento_aviso = self.reloj()
         self._avisar_personas(camara, imagen, momento, personas, alarma)
+        if porton is not None:
+            self._analizar_porton(camara, imagen, momento, vehiculos, detecciones)
         self._publicar(camara)
         return eventos
 
@@ -190,16 +197,29 @@ class MotorVarias:
             self._en_horario = en_horario
         return self.casa_sola.vigila(camara.id, ahora)
 
-    def _detectar(self, imagen: np.ndarray, alarma: bool) -> tuple[list, list]:
-        """(gatos, personas). Con el modo casa sola, una sola pasada del modelo da las dos
-        clases: buscar personas no agrega otra detección por imagen. En una cámara con la
-        alarma apagada no se buscan personas."""
-        if not alarma or not hasattr(self.detector, "detectar_clases"):
-            return self.detector.detectar(imagen), []
-        clases = self.detector.detectar_clases(imagen, {
-            CLASE_GATO: getattr(self.detector, "confianza_minima", 0.35),
-            CLASE_PERSONA: self.casa_sola.confianza_minima})
-        return clases.get(CLASE_GATO, []), clases.get(CLASE_PERSONA, [])
+    def _detectar(self, imagen: np.ndarray, alarma: bool,
+                  es_llegada: bool = False) -> tuple[list, list, list | None]:
+        """(gatos, personas, vehículos). Una sola pasada del modelo da todas las clases que hacen
+        falta: con la alarma de personas activa se suman las personas y en la cámara de llegada
+        del portón, los vehículos. Si no hace falta ninguna, sólo gatos. Los vehículos son None
+        fuera de la cámara de llegada y vienen normalizados (0-1) con su tipo."""
+        minimos: dict[int, float] = {}
+        if es_llegada:
+            minimos.update(self.porton.minimos_llegada(
+                getattr(self.detector, "confianza_minima", 0.35)))
+        if alarma:
+            minimos[CLASE_PERSONA] = self.casa_sola.confianza_minima
+        if not minimos or not hasattr(self.detector, "detectar_clases"):
+            return self.detector.detectar(imagen), [], ([] if es_llegada else None)
+        minimos.setdefault(CLASE_GATO, getattr(self.detector, "confianza_minima", 0.35))
+        clases = self.detector.detectar_clases(imagen, minimos)
+        vehiculos = None
+        if es_llegada:
+            alto, ancho = imagen.shape[:2]
+            vehiculos = [(CLASES_VEHICULO[clase],
+                          (d.x1 / ancho, d.y1 / alto, d.x2 / ancho, d.y2 / alto))
+                         for clase in CLASES_VEHICULO for d in clases.get(clase, [])]
+        return clases.get(CLASE_GATO, []), clases.get(CLASE_PERSONA, []), vehiculos
 
     def _avisar_personas(self, camara: CamaraVigilada, imagen: np.ndarray, momento: float,
                          personas: list, alarma: bool) -> None:
@@ -232,14 +252,45 @@ class MotorVarias:
                                + ("prendida." if ahora else "apagada."))
         self.casa_sola = parametros
 
+    # --- aviso de llegada al portón ---------------------------------------------------------
+    def camara_del_riel(self) -> CamaraVigilada | None:
+        if self.porton is None:
+            return None
+        return next((c for c in self.camaras if c.id == self.porton.parametros.camara_riel), None)
+
+    def _analizar_porton(self, camara: CamaraVigilada, imagen: np.ndarray, momento: float,
+                         vehiculos, detecciones) -> None:
+        porton = self.porton
+        if camara.id == porton.parametros.camara_riel:
+            porton.analizar_riel(self.detector, imagen, momento)
+            camara.estado.riel = porton.estado_riel(momento, True)[0]
+        if vehiculos is None:
+            return
+        riel = self.camara_del_riel()
+        aviso = porton.analizar_llegada(momento, vehiculos, riel is not None and riel.con_imagen)
+        if aviso is None:
+            return
+        foto = aviso.foto
+        if foto is None:  # sin imagen del riel: se manda la de la llegada
+            foto = (camara.dibujar_evidencia(camara, imagen, detecciones)
+                    if camara.dibujar_evidencia else imagen)
+        camara.avisar(aviso.texto, foto, LLEGADA)
+        camara.estado.ultimo_aviso = aviso.texto
+        camara.estado.momento_aviso = self.reloj()
+
     def _publicar(self, camara: CamaraVigilada) -> None:
         if camara.archivo_estado:
             escribir_estado(camara.archivo_estado, camara.estado)
 
     @property
     def detecciones_por_segundo(self) -> float:
-        """Lo que se le pide al detector: imágenes por segundo de todas las cámaras juntas."""
-        return len(self.camaras) / self.intervalo
+        """Lo que se le pide al detector: imágenes por segundo de todas las cámaras juntas
+        (más el riel: hasta `tramos_maximos` pasadas por segundo en su cámara)."""
+        demanda = len(self.camaras) / self.intervalo
+        if self.camara_del_riel() is not None:
+            p = self.porton.parametros
+            demanda += p.tramos_maximos / p.segundos_entre_riel
+        return demanda
 
     def ajustar_detector(self, hilos: int = 0) -> None:
         """Elige los hilos del detector según cuántas cámaras hay (ver DetectorGatos)."""

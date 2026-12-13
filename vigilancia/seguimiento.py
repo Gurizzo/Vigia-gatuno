@@ -35,6 +35,9 @@ class Zonas:
         """La zona del modo casa sola; si no se dibujó, el patio. Si la cámara ve la vía
         pública, con la imagen entera cada peatón dispararía un aviso."""
         return self.personas or self.patio
+    # Opcionales, para el aviso de llegada (ver porton.py): franja del riel y calle/entrada.
+    riel: list[Punto] = field(default_factory=list)
+    llegada: list[Punto] = field(default_factory=list)
 
     def clasificar(self, punto: Punto) -> str | None:
         """ADENTRO si está en el patio, AFUERA si está del lado de afuera del portón, si no None."""

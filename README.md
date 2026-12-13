@@ -15,6 +15,12 @@ cuando hace un rato que no se lo ve.
   portón dibujados) y una leyenda con la alerta, **qué cámara fue**, la fecha y la hora. Si la foto no
   sale, llega igual el aviso de texto. También notificación de Windows.
 - Guarda una **foto de evidencia** de cada aviso.
+- **Aviso al llegar en auto** (opcional): cuando un auto llega al portón, avisa si el gato está
+  sobre el riel del portón corredizo. Ver [Aviso al llegar en auto](#aviso-al-llegar-en-auto-riel-del-portón).
+- **Modo casa sola** (opcional): avisa con foto si entra una persona al patio, siempre o por
+  horario y en las cámaras que elijas. Ver [Modo casa sola](#modo-casa-sola-aviso-si-entra-una-persona).
+- Gato, personas y vehículos salen de **una sola pasada del detector** por imagen: prender los
+  avisos opcionales no duplica el trabajo del procesador.
 - **Avisa cuando hay una versión nueva** (desde la 1.2.0, la siguiente a la 1.1.0): al abrir la
   ventana, como mucho una vez por día, muestra arriba «Hay una versión nueva» con **Descargar**
   (abre la página del Release) y **Ahora no** (no vuelve a avisar de esa versión). Nunca descarga
@@ -76,6 +82,46 @@ un solo detector repartido por turnos. No usa ninguna cámara ni manda nada a Te
    sin frenar a las demás. Si sigue caída 5 minutos (`minutos_camara_caida`), avisa **una sola
    vez** por Telegram, y otra vez cuando vuelve. El rato sin imagen no cuenta como "no se ve al
    gato".
+
+### Aviso al llegar en auto (riel del portón)
+
+Para portones corredizos: si el gato duerme sobre el riel, al llegar en auto no se sabe si
+está. Con este aviso, cuando llega un auto la app manda por Telegram cómo está el riel:
+
+- 🚗 Llegó un auto — ✅ el riel está libre
+- 🚗 Llegó un auto — ⚠️ ¡el gato está sobre el riel! (con la foto del riel)
+- 🚗 Llegó un auto — ❓ no puedo confirmar si el riel está libre (y el motivo)
+
+**La app sólo avisa: no abre ni cierra el portón** y no lee matrículas.
+
+- Se dibujan dos zonas más por cámara («Dibujar riel y llegada»): la **franja del riel** y la
+  **llegada** (la calle o la entrada frente al portón). Pueden estar en la misma cámara o en dos.
+- **Riel:** se analiza recortado y en hasta 3 tramos, así el modelo ve al gato más grande
+  (acostado es una figura baja y chica), con una confianza más baja que la del patio según la
+  sensibilidad (baja 45 %, media 30 %, alta 20 %). Un gato visto hace menos de 20 s sigue
+  contando como «en el riel».
+- **Llegada:** un vehículo (auto, moto, ómnibus o camión) que se queda quieto o se acerca en la
+  zona durante los segundos elegidos (4 por defecto). Uno que pasa de largo no avisa, y uno que
+  ya estaba al arrancar tampoco. No se repite el aviso antes de los minutos elegidos (5).
+- **Ante la duda, nunca dice "libre":** si la cámara del riel está caída, la imagen está muy
+  oscura o sin contraste (lluvia, niebla), hay algo con poca confianza o todavía no hay 3
+  imágenes claras del riel, el aviso es «no puedo confirmar».
+- Se configura en la ventana, en «Aviso al llegar en auto»: activarlo, qué cámara ve el riel y
+  cuál la llegada, segundos, sensibilidad y minutos sin repetir.
+- Demo sin cámara: `.venv\Scripts\python -m vigilancia.demo --porton` (un auto pasa de largo y
+  llegan otros tres: con el gato en el riel, con el riel libre y con la cámara del riel caída).
+
+Medido en la cámara real (XM533, 2304×1296), pegando el recorte del gato sobre el riel en 5
+lugares, de día (la medición no sale de la PC):
+
+| Alto del gato en la imagen | Se ve «en el riel» (sensibilidad media) | Resto |
+|---|---|---|
+| 100 px o más | 5 de 5 | — |
+| 80 px | 5 de 5 | — |
+| 60 px | 3 de 5 | 2 «no puedo confirmar» (nunca «libre») |
+
+Con el recorte entero en vez de 3 tramos, uno de 100 px se veía 2 de 5 veces. Con el aviso
+activado, una cámara pasa de 1,9 a 2,5 núcleos (el riel se analiza una vez por segundo).
 
 ## Instalación y uso (sin terminal)
 
@@ -247,6 +293,7 @@ Si se compartió, en @BotFather `/revoke` genera uno nuevo.
 |---|---|
 | Contraseñas de las cámaras y token de Telegram | Administrador de credenciales de Windows (servicio `Vigilancia`), con `keyring` |
 | Cámaras (sin contraseña), zonas, chat ID | `%APPDATA%\Vigilancia\` |
+| Ajustes de la ventana (aviso al llegar en auto, modo casa sola) | `%APPDATA%\Vigilancia\ajustes.yaml` |
 | Fotos de evidencia y capturas | `%APPDATA%\Vigilancia\evidencias\` y `capturas\` |
 | Parámetros (tiempo de ausencia, confianza…) | `config.yaml` del repo |
 
@@ -267,7 +314,9 @@ python -m venv .venv
 .venv\Scripts\python -m vigilancia.interfaz                 # la ventana
 .venv\Scripts\python -m vigilancia.zonas --camara ID        # dibujar zonas
 .venv\Scripts\python -m vigilancia.zonas --camara ID --personas  # zona del modo casa sola
+.venv\Scripts\python -m vigilancia.zonas --camara ID --porton  # riel y llegada (aviso al llegar en auto)
 .venv\Scripts\python -m vigilancia.demo --casa-sola         # demo del modo casa sola
+.venv\Scripts\python -m vigilancia.demo --porton            # demo del aviso al llegar en auto
 .venv\Scripts\python -m vigilancia --camara ID --captura    # imagen con detecciones
 .venv\Scripts\python -m vigilancia                        # vigilar todas las marcadas (sin ventana)
 .venv\Scripts\python -m vigilancia --camara ID             # vigilar una sola
@@ -307,8 +356,11 @@ componente. No incluye nada de `%APPDATA%\Vigilancia` ni del `.env`.
 Prueban la lógica de cruce y ausencia con recorridos de gato inventados, el motor de varias
 cámaras con cámaras, detector y reloj simulados (turnos, caídas, avisos por cámara), el modo
 casa sola (imágenes seguidas, intervalo entre avisos, zona, interruptor apagado, alarma apagada
-en una sola cámara, horario que cruza la medianoche en hora de Montevideo y el comando `/casasola` sólo desde el chat configurado), que una
-configuración vieja (sin los ajustes nuevos, o con campos de una versión más nueva) cargue
+en una sola cámara, horario que cruza la medianoche en hora de Montevideo y el comando `/casasola` sólo desde el chat configurado), el aviso
+de llegada con escenas simuladas (auto que llega, auto que pasa, gato en el riel, cámara del
+riel caída, imagen mala), la demo del portón con el modelo real, que una
+configuración vieja (sin los ajustes nuevos, o con campos de una versión más nueva, o la que deja
+la rama `feat/porton-riel` con las zonas del portón) cargue
 igual, que el ícono de la barra de tareas viaje con el código, la
 configuración de cámaras con un llavero en memoria y el descubrimiento con respuestas ONVIF
 simuladas, el aviso de versión nueva (comparación de versiones, etiquetas que no son de versión,

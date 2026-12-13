@@ -20,9 +20,10 @@ def ahora_texto() -> str:
     return datetime.now(ZONA_HORARIA).strftime("%d/%m/%Y %H:%M:%S")
 
 
-def armar_leyenda(texto: str, nombre_camara: str = "", momento: str | None = None) -> str:
+def armar_leyenda(texto: str, nombre_camara: str = "", momento: str | None = None,
+                  icono: str = "🐱") -> str:
     """Texto del aviso: qué pasó, en qué cámara y cuándo (dd/mm/aaaa HH:MM:SS, Montevideo)."""
-    lineas = [f"🐱 {texto}"]
+    lineas = [f"{icono} {texto}" if icono else texto]
     if nombre_camara:
         lineas.append(f"📷 {nombre_camara}")
     lineas.append(f"🕒 {momento or ahora_texto()}")
@@ -203,7 +204,9 @@ class Avisador:
         if tipo == "persona":  # personas.PERSONA
             texto = leyenda_persona(texto, self._nombre_camara)
         else:
-            texto = armar_leyenda(texto, self._nombre_camara)
+            # Los avisos de llegada al portón ya empiezan con su ícono (🚗).
+            texto = armar_leyenda(texto, self._nombre_camara,
+                                  icono="" if tipo == "llegada" else "🐱")
         print(texto.replace("\n", " — "), flush=True)
         ruta = None
         if imagen is not None:

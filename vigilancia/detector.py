@@ -14,6 +14,8 @@ import cv2
 import numpy as np
 
 CLASE_GATO = 15
+# Vehículos de COCO (para el aviso de llegada al portón): ver porton.CLASES_VEHICULO.
+from .porton import CLASES_VEHICULO  # noqa: E402,F401
 TAMANIO_ENTRADA = 640
 ESTRIDES = (8, 16, 32)
 

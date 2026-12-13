@@ -32,6 +32,7 @@ class EstadoMotor:
     # Modo casa sola: personas vistas (x1, y1, x2, y2, confianza), normalizadas
     personas: list[tuple[float, float, float, float, float]] = field(default_factory=list)
     casa_sola: bool = False
+    riel: str = ""           # cámara del riel: libre, gato o duda (aviso de llegada)
 
     def vigente(self, ahora: float | None = None) -> bool:
         return (ahora or time.time()) - self.momento < VIGENCIA_MOTOR

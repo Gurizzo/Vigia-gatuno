@@ -24,6 +24,7 @@ import yaml
 from dotenv import load_dotenv
 
 from .personas import ParametrosPersonas
+from .porton import ParametrosPorton
 from .secretos import borrar_secreto, enmascarar, guardar_secreto, obtener_secreto
 from .seguimiento import ParametrosSeguimiento, Zonas
 
@@ -279,7 +280,9 @@ class Almacen:
         return Zonas(patio=[tuple(p) for p in datos["patio"]],
                      porton=(tuple(datos["porton"][0]), tuple(datos["porton"][1])),
                      signo_afuera=int(datos["signo_afuera"]),
-                     personas=[tuple(p) for p in datos.get("personas") or []])
+                     personas=[tuple(p) for p in datos.get("personas") or []],
+                     riel=[tuple(p) for p in datos.get("riel") or []],
+                     llegada=[tuple(p) for p in datos.get("llegada") or []])
 
     def guardar_zonas(self, id_camara: str, zonas: Zonas) -> None:
         archivo = self.archivo_zonas(id_camara)
@@ -291,6 +294,10 @@ class Almacen:
         }}
         if zonas.personas:
             datos["zonas"]["personas"] = [[round(x, 4), round(y, 4)] for x, y in zonas.personas]
+        for nombre in ("riel", "llegada"):
+            puntos = getattr(zonas, nombre)
+            if puntos:
+                datos["zonas"][nombre] = [[round(x, 4), round(y, 4)] for x, y in puntos]
         with open(archivo, "w", encoding="utf-8") as f:
             f.write("# Zonas dibujadas con la herramienta de zonas (coordenadas 0-1)\n")
             yaml.safe_dump(datos, f, allow_unicode=True, sort_keys=False)
@@ -377,6 +384,21 @@ class Almacen:
         ajustes["ventana_visor"] = [int(v) for v in rect]
         with open(self._archivo_ajustes, "w", encoding="utf-8") as f:
             yaml.safe_dump(ajustes, f, allow_unicode=True)
+
+    def porton(self) -> ParametrosPorton:
+        """Lo elegido en la ventana para el aviso de llegada (ver porton.py)."""
+        return ParametrosPorton.desde_dict(self._leer_ajustes().get("porton"))
+
+    def guardar_porton(self, parametros: ParametrosPorton) -> None:
+        ajustes = self._leer_ajustes()
+        ajustes["porton"] = {
+            "activo": bool(parametros.activo), "camara_riel": parametros.camara_riel,
+            "camara_llegada": parametros.camara_llegada,
+            "segundos_llegada": float(parametros.segundos_llegada),
+            "sensibilidad": parametros.sensibilidad,
+            "minutos_entre_avisos": float(parametros.minutos_entre_avisos),
+        }
+        self._escribir_ajustes(ajustes)  # atómico: el motor lee ajustes.yaml mientras vigila
 
     def guardar_telegram(self, chat_id: str, token: str | None) -> None:
         """token=None deja el token guardado como estaba."""
