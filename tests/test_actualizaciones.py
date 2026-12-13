@@ -165,6 +165,28 @@ def test_redireccion_a_otro_sitio_se_descarta():
     assert act.consultar(lambda p, timeout: Respuesta(respuesta(), url="https://malo.example/")) is None
 
 
+def test_tope_de_tiempo_total():
+    """Un servidor que responde de a poco (cada lectura dentro de su espera) no estira la consulta."""
+    import time
+
+    class Lenta(Respuesta):
+        def read(self, *_):
+            time.sleep(3)
+            return respuesta()
+
+    inicio = time.monotonic()
+    assert act.consultar(lambda p, timeout: Lenta(b""), tope_total=0.5) is None
+    assert time.monotonic() - inicio < 2
+
+
+def test_dentro_del_tope_total_responde():
+    assert act.consultar(lambda p, timeout: Respuesta(respuesta()), tope_total=5) == respuesta()
+
+
+def test_tope_total_por_defecto():
+    assert act.ESPERA_MAXIMA_SEGUNDOS < act.TOPE_TOTAL_SEGUNDOS <= 15
+
+
 def test_estado_http_no_200_se_descarta():
     assert act.consultar(lambda p, timeout: Respuesta(respuesta(), status=203)) is None
 

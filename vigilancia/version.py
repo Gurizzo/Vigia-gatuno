@@ -39,6 +39,8 @@ CREDITOS: tuple[Credito, ...] = (
             "BSD-3-Clause", "https://github.com/theskumar/python-dotenv"),
     Credito("requests", "Telegram y consultas ONVIF", "Kenneth Reitz y colaboradores",
             "Apache-2.0", "https://github.com/psf/requests"),
+    Credito("certifi", "certificados raíz para las conexiones seguras",
+            "Kenneth Reitz y colaboradores", "MPL-2.0", "https://github.com/certifi/python-certifi"),
     Credito("tzdata", "zona horaria", "Python Software Foundation", "Apache-2.0",
             "https://github.com/python/tzdata"),
     Credito("keyring", "contraseñas en el Administrador de credenciales", "Jason R. Coombs",

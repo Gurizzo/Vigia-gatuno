@@ -133,12 +133,15 @@ afuera o deja de verse en el patio.
   día; el motor no consulta nada. La fecha se anota antes de consultar (un intento fallido cuenta).
   Sólo librería estándar (`urllib`, `json`), con los certificados de `certifi` (ya viene con
   `requests`): con los de Windows, algunos servidores de GitHub fallaban al verificar
-  («unable to get issuer certificate», 2 de 5 consultas el 13/12/2026). Tope 5 s y 256 KB; si la
+  («unable to get issuer certificate», 2 de 5 consultas el 13/12/2026). Tope 5 s por operación, 10 s en total (la consulta corre en un hilo aparte) y 256 KB; si la
   respuesta termina fuera de `api.github.com`, se descarta. El enlace se arma con la etiqueta
   validada, nunca con el `html_url`. Las etiquetas de Release tienen que ser `vX.Y.Z`; borradores,
   previas y otras etiquetas se ignoran. Estado en `%APPDATA%\Vigilancia\actualizaciones.json`.
 - La versión vive sólo en `vigilancia/version.py`; `armar_release.py` ya no la recibe por argumento
-  (si se le pasa una distinta, frena).
+  (si se le pasa una distinta, frena). El README ya dice que el aviso funciona «desde la 1.2.0»:
+  **el PR del próximo Release tiene que subir `VERSION` a 1.2.0** (y la etiqueta, `v1.2.0`).
+- `certifi` está fijado en `requirements.txt` (Dependabot lo actualiza) y figura en los créditos
+  (MPL-2.0); `armar_release.py` copia su licencia a la carpeta `licencias`.
 
 ## Cámara
 - XiongMai (XMEye), placas XM533/XM535 (informan marca "H264"). RTSP en 554 con Digest,

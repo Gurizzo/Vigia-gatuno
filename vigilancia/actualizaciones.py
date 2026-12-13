@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 import ssl
+import threading
 import urllib.request
 from dataclasses import dataclass
 from datetime import date
@@ -20,7 +21,8 @@ from typing import Callable
 URL_ULTIMA_VERSION = "https://api.github.com/repos/Gurizzo/Vigia-gatuno/releases/latest"
 PREFIJO_DE_PAGINA = "https://github.com/Gurizzo/Vigia-gatuno/releases/tag/"
 TAMANIO_MAXIMO_BYTES = 256 * 1024  # la respuesta real pesa unos pocos KB
-ESPERA_MAXIMA_SEGUNDOS = 5
+ESPERA_MAXIMA_SEGUNDOS = 5   # por operación de red
+TOPE_TOTAL_SEGUNDOS = 10     # la consulta entera
 
 # Sólo números separados por puntos: "sin-ia" no es una versión y "v1.2.0-beta" es una previa.
 _FORMATO_DE_VERSION = re.compile(r"[vV]?([0-9]{1,9}(?:\.[0-9]{1,9}){1,3})")
@@ -135,16 +137,13 @@ def _abrir_con_certificados(pedido: urllib.request.Request, timeout: float):
     return abridor.open(pedido, timeout=timeout)
 
 
-def consultar(abrir: Callable | None = None,
-              espera: float = ESPERA_MAXIMA_SEGUNDOS) -> bytes | None:
-    """Pide el último Release, sin claves ni datos. None si no hay conexión, tarda, falla,
-    termina en otro sitio o pesa demasiado."""
+def _pedir(abrir: Callable, espera: float) -> bytes | None:
     pedido = urllib.request.Request(URL_ULTIMA_VERSION, headers={
         "Accept": "application/vnd.github+json",
         "User-Agent": "VigiaGatuno",  # GitHub lo exige; va sin versión ni datos de la PC
     })
     try:
-        with (abrir or _abrir_con_certificados)(pedido, timeout=espera) as respuesta:
+        with abrir(pedido, timeout=espera) as respuesta:
             if getattr(respuesta, "status", 200) != 200:
                 return None
             final = respuesta.geturl() if hasattr(respuesta, "geturl") else URL_ULTIMA_VERSION
@@ -154,3 +153,21 @@ def consultar(abrir: Callable | None = None,
             return None if len(datos) > TAMANIO_MAXIMO_BYTES else datos
     except Exception:  # noqa: BLE001 - sin conexión, tiempo agotado, certificado, etc.
         return None
+
+
+def consultar(abrir: Callable | None = None, espera: float = ESPERA_MAXIMA_SEGUNDOS,
+              tope_total: float = TOPE_TOTAL_SEGUNDOS) -> bytes | None:
+    """Pide el último Release, sin claves ni datos. None si no hay conexión, tarda, falla,
+    termina en otro sitio o pesa demasiado.
+
+    `espera` limita cada operación de red (conectar, cada lectura); `tope_total`, la consulta
+    entera: un servidor que manda de a poco no puede estirarla. Corre en un hilo aparte que,
+    si se pasa del tope, se abandona (es daemon y su resultado se descarta)."""
+    resultado: list = []
+    hilo = threading.Thread(target=lambda: resultado.append(
+        _pedir(abrir or _abrir_con_certificados, espera)), daemon=True)
+    hilo.start()
+    hilo.join(tope_total)
+    if hilo.is_alive() or not resultado:
+        return None
+    return resultado[0]

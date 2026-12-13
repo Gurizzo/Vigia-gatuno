@@ -305,7 +305,7 @@ hacia tu propio chat de Telegram.
 
 **Aviso de versión nueva:** lo único más que la app consulta por Internet es
 `https://api.github.com/repos/Gurizzo/Vigia-gatuno/releases/latest`, al abrir la ventana y como
-mucho una vez por día. Es un pedido público, sin cuentas ni claves, que **no manda datos**: ni
+mucho una vez por día (5 s por operación y 10 s en total, como máximo). Es un pedido público, sin cuentas ni claves, que **no manda datos**: ni
 las cámaras, ni sus IPs, ni fotos, ni el token de Telegram; sólo se identifica como `VigiaGatuno`.
 Como en cualquier conexión, GitHub ve la dirección IP pública. Lo hace la ventana en segundo plano,
 nunca el proceso que vigila, así que no frena la vigilancia ni los avisos. Sin conexión o con un
@@ -324,6 +324,8 @@ La app las muestra en **Ayuda → Acerca de** (o el enlace «Acerca de» abajo a
 - [PyYAML](https://github.com/yaml/pyyaml): MIT.
 - [python-dotenv](https://github.com/theskumar/python-dotenv): BSD-3-Clause.
 - [requests](https://github.com/psf/requests): Apache-2.0.
+- [certifi](https://github.com/certifi/python-certifi) (certificados raíz para las conexiones
+  seguras, de Kenneth Reitz y colaboradores): MPL-2.0.
 - [tzdata](https://github.com/python/tzdata): Apache-2.0.
 - [keyring](https://github.com/jaraco/keyring): MIT.
 - [Python y Tkinter](https://www.python.org/): licencia PSF.

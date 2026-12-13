@@ -24,7 +24,8 @@ sys.path.insert(0, str(RAIZ))
 from vigilancia.version import VERSION  # noqa: E402 - un solo lugar para la versión
 MODELO = RAIZ / "modelos" / "yolox_s.onnx"
 SHA_MODELO = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
-PAQUETES = ["opencv-python", "numpy", "PyYAML", "python-dotenv", "requests", "tzdata", "keyring"]
+PAQUETES = ["opencv-python", "numpy", "PyYAML", "python-dotenv", "requests", "certifi", "tzdata",
+            "keyring"]
 NOMBRE_LICENCIA = re.compile(r"(licen[cs]e|copying|notice|authors)", re.I)
 
 BAT_DEMO = """@echo off
@@ -68,7 +69,7 @@ LICENCIAS
   Vigía gatuno: MIT (LICENSE.txt).
   Modelo YOLOX-S (OpenCV Model Zoo, object_detection_yolox_2022nov.onnx): Apache-2.0.
   OpenCV: Apache-2.0. NumPy: BSD. PyYAML: MIT. requests: Apache-2.0. keyring: MIT.
-  python-dotenv: BSD. tzdata: Apache-2.0. Python: PSF.
+  python-dotenv: BSD. certifi: MPL-2.0. tzdata: Apache-2.0. Python: PSF.
   Foto del gato "Chelsea" (datos de ejemplo de scikit-image): CC0, de Stefan van der Walt.
   Gato de la segunda cámara de la demo y logo: del autor (MIT, como la app).
   Ejecutable armado con PyInstaller (GPL con excepción que permite distribuirlo).
