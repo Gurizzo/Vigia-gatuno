@@ -326,7 +326,8 @@ def test_motor_con_la_camara_del_riel_caida_no_dice_libre():
     assert len(llegadas) == 1
     _camara, texto, _tipo, foto = llegadas[0]
     assert "❓ no puedo confirmar" in texto and "no manda imagen" in texto
-    assert foto is not None and foto.shape[:2] == (100, 200)  # sin riel: la foto de la llegada
+    # Sin riel, sin foto: la imagen de la llegada puede mostrar la calle (privacidad).
+    assert foto is None
 
 
 def test_motor_publica_el_estado_del_riel():

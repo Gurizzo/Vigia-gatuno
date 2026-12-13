@@ -244,6 +244,15 @@ afuera o deja de verse en el patio.
   `porton` y `casa_sola` con lectura y escritura atómica (`_escribir_ajustes`): guardar una no
   pisa la otra. `tests/test_porton_y_personas.py` carga una carpeta de datos como la deja
   `feat/porton-riel` (además se probó escribiéndola con el código real de esa rama).
+- **Privacidad del aviso de llegada** (auditoría del PR #14): la foto es sólo el recorte del riel.
+  Sin imagen del riel el aviso va **sin foto** (antes iba la imagen entera de la llegada, que puede
+  mostrar la calle, matrículas o peatones, y quedaba en `evidencias`). La ventana, la herramienta
+  de zonas y el README piden dibujar la llegada sobre la entrada propia, no sobre la calle.
+- **`ajustes.yaml` nunca se pisa roto**: todas las escrituras pasan por `_modificar_ajustes`
+  (relee en modo estricto justo antes, reintenta 5 veces y escribe con `_escribir_ajustes`, .tmp
+  + `os.replace`). Si sigue ilegible levanta `AjustesIlegibles` y no escribe; la ventana lo
+  muestra con un cartel (`report_callback_exception`) y el visor ignora no poder guardar su
+  posición. Para leer valores, un archivo roto cuenta como vacío (el motor no se cae).
 - **La ventana entra en la pantalla** (`_entrar_en_pantalla`): con los dos recuadros pide ~940 px
   de alto y en 1920×1080 quedaba tapada por la barra de tareas. Al abrir se sube y, si hace
   falta, se achica al área de trabajo de su monitor; se recorta el registro y el pie con «Acerca

@@ -181,7 +181,7 @@ class MotorVarias:
             camara.estado.momento_aviso = self.reloj()
         self._avisar_personas(camara, imagen, momento, personas, alarma)
         if porton is not None:
-            self._analizar_porton(camara, imagen, momento, vehiculos, detecciones)
+            self._analizar_porton(camara, imagen, momento, vehiculos)
         self._publicar(camara)
         return eventos
 
@@ -259,7 +259,7 @@ class MotorVarias:
         return next((c for c in self.camaras if c.id == self.porton.parametros.camara_riel), None)
 
     def _analizar_porton(self, camara: CamaraVigilada, imagen: np.ndarray, momento: float,
-                         vehiculos, detecciones) -> None:
+                         vehiculos) -> None:
         porton = self.porton
         if camara.id == porton.parametros.camara_riel:
             porton.analizar_riel(self.detector, imagen, momento)
@@ -270,11 +270,10 @@ class MotorVarias:
         aviso = porton.analizar_llegada(momento, vehiculos, riel is not None and riel.con_imagen)
         if aviso is None:
             return
-        foto = aviso.foto
-        if foto is None:  # sin imagen del riel: se manda la de la llegada
-            foto = (camara.dibujar_evidencia(camara, imagen, detecciones)
-                    if camara.dibujar_evidencia else imagen)
-        camara.avisar(aviso.texto, foto, LLEGADA)
+        # La foto es sólo el recorte del riel (patio propio). Si la cámara del riel no tiene
+        # imagen, el aviso va sin foto: la imagen entera de la llegada puede mostrar la calle,
+        # matrículas o peatones, y además quedaría guardada en evidencias (Ley 18.331).
+        camara.avisar(aviso.texto, aviso.foto, LLEGADA)
         camara.estado.ultimo_aviso = aviso.texto
         camara.estado.momento_aviso = self.reloj()
 

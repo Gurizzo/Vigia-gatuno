@@ -89,13 +89,18 @@ Para portones corredizos: si el gato duerme sobre el riel, al llegar en auto no 
 está. Con este aviso, cuando llega un auto la app manda por Telegram cómo está el riel:
 
 - 🚗 Llegó un auto — ✅ el riel está libre
-- 🚗 Llegó un auto — ⚠️ ¡el gato está sobre el riel! (con la foto del riel)
+- 🚗 Llegó un auto — ⚠️ ¡el gato está sobre el riel!
 - 🚗 Llegó un auto — ❓ no puedo confirmar si el riel está libre (y el motivo)
+
+La foto del aviso es sólo el **recorte del riel**. Si la cámara del riel no tiene imagen, el aviso
+va sin foto: nunca se manda ni se guarda la imagen de la cámara de llegada.
 
 **La app sólo avisa: no abre ni cierra el portón** y no lee matrículas.
 
 - Se dibujan dos zonas más por cámara («Dibujar riel y llegada»): la **franja del riel** y la
-  **llegada** (la calle o la entrada frente al portón). Pueden estar en la misma cámara o en dos.
+  **llegada** (la entrada frente al portón). Pueden estar en la misma cámara o en dos.
+  **Dibujá la llegada sobre tu entrada, no sobre la calle:** así sólo cuentan los autos que se
+  paran frente a tu portón y no los que pasan, y no se analiza la vía pública.
 - **Riel:** se analiza recortado y en hasta 3 tramos, así el modelo ve al gato más grande
   (acostado es una figura baja y chica), con una confianza más baja que la del patio según la
   sensibilidad (baja 45 %, media 30 %, alta 20 %). Un gato visto hace menos de 20 s sigue
@@ -378,6 +383,12 @@ hacia tu propio chat de Telegram.
 quedan en tu PC y van sólo a tu chat. La detección corre en la PC (el modelo no manda nada a
 ningún lado) y no reconoce caras ni identifica a nadie: sólo dice «hay una persona». Apuntá las
 cámaras a tu terreno y poné el cartel (ver «Modo casa sola»).
+
+**Aviso al llegar en auto:** busca vehículos sólo dentro de la zona de llegada y no lee ni guarda
+matrículas. La foto del aviso es el recorte del riel (tu patio); si la cámara del riel no tiene
+imagen, el aviso va sin foto, así no sale ni queda guardada una imagen de la calle. Dibujá la zona
+de llegada sobre tu entrada y no sobre la vía pública (Ley 18.331 de protección de datos
+personales).
 
 **Aviso de versión nueva:** lo único más que la app consulta por Internet es
 `https://api.github.com/repos/Gurizzo/Vigia-gatuno/releases/latest`, al abrir la ventana y como

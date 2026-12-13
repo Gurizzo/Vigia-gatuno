@@ -248,3 +248,96 @@ def test_alarma_apagada_en_la_camara_de_llegada_sigue_avisando_la_llegada(tmp_pa
     # Sólo avisa la cámara con la alarma prendida («costado»).
     assert [a[0] for a in avisos if a[2] == PERSONA] == ["costado"]
     assert (2, 3, 5, 7, 15) in escena.pedidos              # en «patio», sin personas
+
+
+# --- 3. privacidad: sin imagen del riel, el aviso de llegada va sin foto -------------------------
+def test_aviso_de_llegada_sin_riel_no_manda_ni_guarda_la_foto_de_la_calle(tmp_path, monkeypatch):
+    from vigilancia import alertas
+    from vigilancia.alertas import Avisador, AvisoTelegram
+    llamadas = []
+
+    class Respuesta:
+        ok, status_code = True, 200
+
+        def json(self):
+            return {"ok": True}
+
+    def post(url, data=None, files=None, timeout=None):
+        llamadas.append((url.rsplit("/", 1)[-1], files))
+        return Respuesta()
+
+    monkeypatch.setattr(alertas.requests, "post", post)
+    motor, reloj, avisos, lectores = armar(camara_riel="costado")
+    carpeta = tmp_path / "evidencias"
+    avisador = Avisador({"telegram": True, "windows": False}, AvisoTelegram("1:x", "42"), carpeta,
+                        "Calle")
+    reales = []
+    for camara in motor.camaras:
+        anterior = camara.avisar
+
+        def avisar(texto, imagen, tipo, anterior=anterior):
+            anterior(texto, imagen, tipo)
+            if tipo == LLEGADA:
+                reales.append(avisador.avisar(texto, imagen, tipo))
+        camara.avisar = avisar
+    correr(motor, reloj, lectores, 5)
+    correr(motor, reloj, lectores, 15, auto=llega, costado_cortado=True)
+    assert len(reales) == 1 and reales[0] is None           # sin foto de evidencia
+    assert not carpeta.exists() or not any(carpeta.iterdir())
+    assert [m for m, _ in llamadas] == ["sendMessage"]      # sólo texto a Telegram
+
+
+# --- 4. ajustes.yaml: escrituras atómicas y nunca sobre un archivo roto ----------------------------
+def test_todas_las_escrituras_de_ajustes_conservan_las_demas_secciones(tmp_path, llavero):
+    almacen = carpeta_porton_riel(tmp_path)
+    almacen.guardar_casa_sola(ParametrosPersonas(activo=True))
+    almacen.guardar_telegram("987", None)
+    almacen.guardar_ventana_visor((1, 2, 300, 200))
+    comprobar = almacen.porton()
+    assert comprobar.camara_riel == "patio" and almacen.casa_sola().activo
+    assert almacen.chat_telegram() == "987" and almacen.ventana_visor() == (1, 2, 300, 200)
+    assert not list(tmp_path.glob("ajustes.yaml.*.tmp"))  # no quedan temporales
+
+
+def test_codigo_sin_escrituras_directas_de_ajustes():
+    """Todas pasan por _escribir_ajustes (archivo .tmp + os.replace)."""
+    from pathlib import Path
+    texto = (Path(__file__).parents[1] / "vigilancia" / "configuracion.py").read_text(encoding="utf-8")
+    assert 'open(self._archivo_ajustes, "w"' not in texto
+
+
+ROTO = "porton:\n  activo: true\n  camara_riel: [patio\n"   # YAML a medio escribir
+
+
+def test_archivo_de_ajustes_roto_no_se_pisa(tmp_path, llavero, monkeypatch):
+    import pytest
+    from vigilancia import configuracion
+    from vigilancia.configuracion import AjustesIlegibles
+    monkeypatch.setattr(configuracion.time, "sleep", lambda _s: None)
+    almacen = carpeta_porton_riel(tmp_path)
+    archivo = tmp_path / "ajustes.yaml"
+    archivo.write_text(ROTO, encoding="utf-8")
+    # Leer no rompe: valores por defecto.
+    assert almacen.porton().activo is False and almacen.casa_sola().activo is False
+    for guardar in (lambda: almacen.guardar_porton(ParametrosPorton(activo=True)),
+                    lambda: almacen.guardar_casa_sola(ParametrosPersonas(activo=True)),
+                    lambda: almacen.cambiar_casa_sola(True),
+                    lambda: almacen.guardar_telegram("1", None)):
+        with pytest.raises(AjustesIlegibles):
+            guardar()
+        assert archivo.read_text(encoding="utf-8") == ROTO
+    almacen.guardar_ventana_visor((1, 2, 3, 4))           # no corta el cierre del visor
+    assert archivo.read_text(encoding="utf-8") == ROTO
+
+
+def test_archivo_a_medio_escribir_se_reintenta(tmp_path, llavero, monkeypatch):
+    from vigilancia import configuracion
+    almacen = carpeta_porton_riel(tmp_path)
+    archivo = tmp_path / "ajustes.yaml"
+    archivo.write_text(ROTO, encoding="utf-8")
+    # Mientras la escritura espera, el otro programa termina de escribir.
+    monkeypatch.setattr(configuracion.time, "sleep",
+                        lambda _s: archivo.write_text(AJUSTES_PORTON_RIEL, encoding="utf-8"))
+    almacen.guardar_casa_sola(ParametrosPersonas(activo=True))
+    comprobar_porton(almacen)
+    assert almacen.casa_sola().activo

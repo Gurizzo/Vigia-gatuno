@@ -16,7 +16,7 @@ que ya estaban): clics y Enter; N = toda la imagen. Sin esta zona se usa la del 
 
 Con --porton (aviso de llegada, ver porton.py) se dibujan, sobre las zonas que ya hay:
   4. La franja del RIEL del portón corredizo (polígono; N la saltea).
-  5. La zona de LLEGADA: la calle o la entrada frente al portón (polígono; N la saltea).
+  5. La zona de LLEGADA: tu entrada frente al portón, mejor no la calle (polígono; N la saltea).
 """
 
 from __future__ import annotations
@@ -252,8 +252,8 @@ def dibujar_porton(almacen: Almacen, camara, imagen) -> None:
         cv2.destroyAllWindows()
         return
     zonas.riel = riel
-    llegada = dibujar_poligono(imagen, zonas, "5) Zona de LLEGADA (calle o entrada frente al "
-                               "porton): clics y Enter. N = no ve la llegada.", CELESTE)
+    llegada = dibujar_poligono(imagen, zonas, "5) Zona de LLEGADA: tu entrada frente al porton "
+                               "(no la calle). Clics y Enter. N = no ve la llegada.", CELESTE)
     cv2.destroyAllWindows()
     if llegada is None:
         print("Salí sin guardar.")

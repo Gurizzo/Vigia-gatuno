@@ -35,8 +35,8 @@ from .icono import identificar_proceso, poner_icono
 from .personas import CONTINUO, HORARIO, ParametrosPersonas, hora_valida
 from .porton import SENSIBILIDADES
 from .vista import limitar_a_area
-from .configuracion import (CONGELADO, RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen, Camara,
-                            validar_camara)
+from .configuracion import (CONGELADO, RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen,
+                            AjustesIlegibles, Camara, validar_camara)
 
 SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 AYUDA_TELEGRAM = (
@@ -487,6 +487,10 @@ class VentanaPrincipal(tk.Tk):
                    ).pack(side="left", padx=4)
         ttk.Label(botones, text="La app sólo avisa: no abre ni cierra el portón.",
                   foreground="gray").pack(side="left", padx=8)
+        ttk.Label(cuadro, foreground="gray", wraplength=620, justify="left",
+                  text="Dibujá la llegada sobre tu entrada, no sobre la calle. La foto del aviso es "
+                       "sólo el recorte del riel; si esa cámara no tiene imagen, va sin foto."
+                  ).grid(row=5, column=0, columnspan=4, sticky="w", pady=(6, 0))
         self._porton_inicial = p
 
     def _opciones_porton(self) -> None:
@@ -550,9 +554,21 @@ class VentanaPrincipal(tk.Tk):
             messagebox.showinfo("Vigilancia", "Ya está abierta la herramienta de zonas.", parent=self)
             return
         self._registrar(f"Zonas del portón de «{camara.nombre}»: clics en la franja del riel y Enter; "
-                        "después la calle o entrada (llegada) y Enter. N saltea una zona.")
+                        "después tu entrada frente al portón (llegada; mejor no la calle) y Enter. "
+                        "N saltea una zona.")
         self.proceso_zonas = ProcesoMotor(["-m", "vigilancia.zonas", "--camara", camara.id, "--porton"],
                                           self.salida, "zonas")
+
+    def report_callback_exception(self, tipo, valor, rastro) -> None:
+        """Si ajustes.yaml está roto, ningún «Guardar» lo pisa (ver Almacen._modificar_ajustes):
+        se avisa en vez de mostrar un error de Python."""
+        if isinstance(valor, AjustesIlegibles):
+            self._registrar(f"No guardé el cambio: no se puede leer {valor}.")
+            messagebox.showwarning("Vigilancia", "No guardé el cambio: el archivo de ajustes "
+                                   f"no se puede leer ({valor}). Revisalo o probá de nuevo.",
+                                   parent=self)
+            return
+        super().report_callback_exception(tipo, valor, rastro)
 
     def _entrar_en_pantalla(self) -> None:
         """Con el aviso de llegada y el modo casa sola la ventana pide ~940 px de alto: si no
