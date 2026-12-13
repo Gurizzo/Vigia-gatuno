@@ -18,10 +18,13 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
+from datetime import date
 from tkinter import messagebox, ttk
 
 import cv2
 
+from . import actualizaciones, version
+from .acerca import BarraVersionNueva, VentanaAcercaDe, etiqueta_enlace
 from .alertas import AvisoTelegram, armar_leyenda, guardar_evidencia, imagen_de_prueba
 from .camara import capturar_una_imagen
 from .dibujo import dibujar_zonas
@@ -343,12 +346,27 @@ class VentanaPrincipal(tk.Tk):
         self.proceso_zonas: ProcesoMotor | None = None
         self.visores: list[ProcesoMotor] = []
 
+        menu = tk.Menu(self)
+        ayuda = tk.Menu(menu, tearoff=False)
+        ayuda.add_command(label=f"Acerca de {version.NOMBRE_APP}", command=self._acerca_de)
+        menu.add_cascade(label="Ayuda", menu=ayuda)
+        self.config(menu=menu)
+
         marco = ttk.Frame(self, padding=10)
         marco.pack(fill="both", expand=True)
+        self.marco = marco
+        # Pie con la versión y «Acerca de»: se empaqueta abajo antes que todo lo demás
+        # para que siga a la vista aunque la ventana sea chica.
+        pie = ttk.Frame(marco)
+        pie.pack(side="bottom", fill="x", pady=(6, 0))
+        etiqueta_enlace(pie, "Acerca de", accion=self._acerca_de).pack(side="right")
+        ttk.Label(pie, text=f"{version.NOMBRE_APP} {version.VERSION} ·", foreground="gray"
+                  ).pack(side="right", padx=(0, 4))
 
         # --- cámaras ---
         cuadro = ttk.LabelFrame(marco, text="Cámaras", padding=8)
         cuadro.pack(fill="both", expand=True)
+        self.cuadro_camaras = cuadro
         self.lista = ttk.Treeview(cuadro, columns=("ip", "zonas", "vigilar", "estado", "gato"),
                                   height=5, selectmode="browse")
         for columna, texto, ancho in (("#0", "Nombre", 170), ("ip", "IP", 110),
@@ -411,6 +429,7 @@ class VentanaPrincipal(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self._cerrar)
         self.after(300, self._leer_salida)
         self.after(1000, self._refrescar_estados)
+        self.after(3000, self._buscar_version_nueva)
         if not self.almacen.listar():
             self._registrar("No hay cámaras todavía: tocá «Buscar cámaras…» para encontrarlas en la red.")
 
@@ -622,6 +641,29 @@ class VentanaPrincipal(tk.Tk):
         carpeta = self.almacen.carpeta / "evidencias"
         carpeta.mkdir(parents=True, exist_ok=True)
         os.startfile(carpeta)  # noqa: S606 - abre el Explorador
+
+    # --- Acerca de y aviso de versión nueva ---
+    def _acerca_de(self) -> None:
+        VentanaAcercaDe(self)
+
+    @property
+    def archivo_actualizaciones(self):
+        return self.almacen.carpeta / "actualizaciones.json"
+
+    def _buscar_version_nueva(self) -> None:
+        """En un hilo y como mucho una vez por día: no frena la ventana ni la vigilancia,
+        que corre en otro proceso. Sin conexión o con un error no se muestra nada."""
+        def al_terminar(aviso, _error):
+            if aviso and self.winfo_exists():
+                BarraVersionNueva(self.marco, aviso, self._descartar_version).pack(
+                    fill="x", pady=(0, 8), before=self.cuadro_camaras)
+
+        en_segundo_plano(self, lambda: actualizaciones.buscar(
+            version.VERSION, date.today(), self.archivo_actualizaciones,
+            actualizaciones.consultar), al_terminar)
+
+    def _descartar_version(self, aviso) -> None:
+        actualizaciones.descartar(aviso, self.archivo_actualizaciones)
 
     # --- modo casa sola ---
     def _armar_casa_sola(self, marco: ttk.Frame) -> None:

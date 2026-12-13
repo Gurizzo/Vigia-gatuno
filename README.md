@@ -15,6 +15,12 @@ cuando hace un rato que no se lo ve.
   portón dibujados) y una leyenda con la alerta, **qué cámara fue**, la fecha y la hora. Si la foto no
   sale, llega igual el aviso de texto. También notificación de Windows.
 - Guarda una **foto de evidencia** de cada aviso.
+- **Avisa cuando hay una versión nueva** (desde la 1.2.0, la siguiente a la 1.1.0): al abrir la
+  ventana, como mucho una vez por día, muestra arriba «Hay una versión nueva» con **Descargar**
+  (abre la página del Release) y **Ahora no** (no vuelve a avisar de esa versión). Nunca descarga
+  ni instala nada sola. Ver [Privacidad](#privacidad).
+- **Acerca de** (menú **Ayuda** o el enlace abajo a la derecha): versión, autor, enlaces al
+  portfolio y al repo, y los créditos de terceros.
 - Costo: **$0**. Todo es gratuito y de código abierto.
 
 ## Demo
@@ -265,10 +271,12 @@ ruta tiene `{usuario}` y `{clave}` se reemplazan ahí; si no, van en la URL
 
 ```powershell
 .venv\Scripts\python -m pip install -r empaquetado\requirements.txt
-.venv\Scripts\python empaquetado\armar_release.py 1.1.0
+.venv\Scripts\python empaquetado\armar_release.py
 ```
 
-Deja `dist\VigiaGatuno-v1.1.0-win64.zip`, armado con PyInstaller (carpeta con
+La versión sale de `vigilancia/version.py` (la misma que muestra el «Acerca de» y que usa el aviso
+de versión nueva): para un Release nuevo se cambia sólo ahí, y la etiqueta del Release tiene que
+ser `vX.Y.Z` con ese mismo número. Deja `dist\VigiaGatuno-v<versión>-win64.zip`, armado con PyInstaller (carpeta con
 `VigiaGatuno.exe`, sin consola). Incluye el modelo YOLOX, `config.yaml`, la foto CC0, el
 `.bat` de la demo, un `LEEME.txt` y la carpeta `licencias` con las licencias de cada
 componente. No incluye nada de `%APPDATA%\Vigilancia` ni del `.env`.
@@ -284,7 +292,10 @@ cámaras con cámaras, detector y reloj simulados (turnos, caídas, avisos por c
 casa sola (imágenes seguidas, intervalo entre avisos, zona, interruptor apagado y el comando
 `/casasola` sólo desde el chat configurado), la
 configuración de cámaras con un llavero en memoria y el descubrimiento con respuestas ONVIF
-simuladas: no usan cámaras, la red ni credenciales reales.
+simuladas, el aviso de versión nueva (comparación de versiones, etiquetas que no son de versión,
+una consulta por día, «Ahora no», respuestas inválidas o enormes, redirecciones a otro sitio y
+sin conexión) y que el «Acerca de» coincida con este README: no usan cámaras, la red ni
+credenciales reales.
 
 ## Privacidad
 
@@ -292,20 +303,39 @@ Las imágenes de las cámaras, las zonas y las cámaras se guardan en `%APPDATA%
 del repo; las contraseñas, en el Administrador de credenciales. Las fotos sólo salen de la PC
 hacia tu propio chat de Telegram.
 
+**Aviso de versión nueva:** lo único más que la app consulta por Internet es
+`https://api.github.com/repos/Gurizzo/Vigia-gatuno/releases/latest`, al abrir la ventana y como
+mucho una vez por día. Es un pedido público, sin cuentas ni claves, que **no manda datos**: ni
+las cámaras, ni sus IPs, ni fotos, ni el token de Telegram; sólo se identifica como `VigiaGatuno`.
+Como en cualquier conexión, GitHub ve la dirección IP pública. Lo hace la ventana en segundo plano,
+nunca el proceso que vigila, así que no frena la vigilancia ni los avisos. Sin conexión o con un
+error no pasa nada. En `%APPDATA%\Vigilancia\actualizaciones.json` queda sólo la fecha de la
+última consulta y la versión a la que se le dijo «Ahora no».
+
 ## Licencias de terceros
 
+La app las muestra en **Ayuda → Acerca de** (o el enlace «Acerca de» abajo a la derecha), y el
+`.zip` del Release trae los textos completos en la carpeta `licencias`.
+
+- Modelo [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) (YOLOX-S) del
+  [OpenCV Model Zoo](https://github.com/opencv/opencv_zoo), de Megvii y OpenCV: Apache-2.0.
 - [OpenCV](https://opencv.org/): Apache-2.0.
-- Modelo [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) del
-  [OpenCV Model Zoo](https://github.com/opencv/opencv_zoo): Apache-2.0.
+- [NumPy](https://numpy.org/): BSD-3-Clause.
+- [PyYAML](https://github.com/yaml/pyyaml): MIT.
+- [python-dotenv](https://github.com/theskumar/python-dotenv): BSD-3-Clause.
+- [requests](https://github.com/psf/requests): Apache-2.0.
+- [tzdata](https://github.com/python/tzdata): Apache-2.0.
+- [keyring](https://github.com/jaraco/keyring): MIT.
+- [Python y Tkinter](https://www.python.org/): licencia PSF.
 - Foto del gato de la primera cámara de la demo (`vigilancia/recursos/gato_cc0.png`): "Chelsea",
   de Stefan van der Walt, **CC0** (sin restricciones), tomada de los datos de ejemplo de
   [scikit-image](https://github.com/scikit-image/scikit-image).
+- [PyInstaller](https://pyinstaller.org/) arma el ejecutable del Release: GPL con excepción para
+  distribuir el ejecutable bajo cualquier licencia (no va en el código de la app).
 - El gato de la segunda cámara (`vigilancia/recursos/gato_autor.png`) es **el gato del autor**,
   usado con su permiso: un recorte sin fondo y sin metadatos, hecho con OpenCV (GrabCut).
 - El logo (`docs/logo.svg`, `docs/logo.png` y el ícono `empaquetado/vigia_gatuno.ico`) es una
   ilustración propia inspirada en ese gato; va con la licencia MIT del repo.
-- NumPy (BSD), PyYAML (MIT), python-dotenv (BSD), requests (Apache-2.0), tzdata (Apache-2.0),
-  keyring (MIT). Tkinter viene con Python.
 
 ## Licencia
 
