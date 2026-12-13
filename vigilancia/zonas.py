@@ -3,6 +3,7 @@
 Uso:  python -m vigilancia.zonas [--camara ID]                (saca una imagen de la cámara)
       python -m vigilancia.zonas --camara ID --imagen foto.jpg  (usa una imagen guardada)
       python -m vigilancia.zonas --camara ID --personas         (zona del modo casa sola)
+      python -m vigilancia.zonas --camara ID --porton           (sólo riel y llegada)
 
 Pasos en la ventana:
   1. Clic izquierdo para marcar los vértices del PATIO. Enter para cerrar el polígono.
@@ -12,6 +13,10 @@ Pasos en la ventana:
 
 Con --personas se dibuja sólo la zona donde avisar si entra una persona (encima de las zonas
 que ya estaban): clics y Enter; N = toda la imagen. Sin esta zona se usa la del patio.
+
+Con --porton (aviso de llegada, ver porton.py) se dibujan, sobre las zonas que ya hay:
+  4. La franja del RIEL del portón corredizo (polígono; N la saltea).
+  5. La zona de LLEGADA: tu entrada frente al portón, mejor no la calle (polígono; N la saltea).
 """
 
 from __future__ import annotations
@@ -23,8 +28,8 @@ import cv2
 
 from .camara import capturar_una_imagen
 from .configuracion import Almacen, elegir_camara
-from .dibujo import (AMARILLO, MAGENTA, ROJO, VERDE, dibujar_texto, dibujar_zona_personas,
-                     dibujar_zonas)
+from .dibujo import (AMARILLO, CELESTE, MAGENTA, NARANJA, ROJO, VERDE, dibujar_texto,
+                     dibujar_zona_personas, dibujar_zonas)
 from .geometria import lado_de_linea
 from .personas import TODA_LA_IMAGEN
 from .seguimiento import Zonas
@@ -39,6 +44,8 @@ def main() -> None:
     analizador.add_argument("--imagen", help="usar una imagen guardada en vez de la cámara")
     analizador.add_argument("--personas", action="store_true",
                             help="dibujar la zona del modo casa sola (aviso de personas)")
+    analizador.add_argument("--porton", action="store_true",
+                            help="dibujar sólo el riel y la zona de llegada (aviso de llegada)")
     argumentos = analizador.parse_args()
     almacen = Almacen()
     camara = elegir_camara(almacen, argumentos.camara)
@@ -58,6 +65,10 @@ def main() -> None:
     if argumentos.personas:
         dibujar_personas_zona(imagen, almacen, camara, zonas_previas)
         cv2.destroyAllWindows()
+        return
+
+    if argumentos.porton:
+        dibujar_porton(almacen, camara, imagen)
         return
 
     alto, ancho = imagen.shape[:2]
@@ -131,9 +142,11 @@ def main() -> None:
             elif etapa[0] == "listo":
                 a, b = porton
                 signo = 1 if lado_de_linea(afuera[0], a, b) > 0 else -1
-                # La zona de personas no cambia al redibujar el patio.
+                # Las zonas de personas, del riel y de llegada no cambian al redibujar el patio.
                 zonas = Zonas(patio=patio, porton=(a, b), signo_afuera=signo,
-                              personas=zonas_previas.personas if zonas_previas else [])
+                              personas=zonas_previas.personas if zonas_previas else [],
+                              riel=zonas_previas.riel if zonas_previas else [],
+                              llegada=zonas_previas.llegada if zonas_previas else [])
                 almacen.guardar_zonas(camara.id, zonas)
                 resultado = imagen.copy()
                 dibujar_zonas(resultado, zonas)
@@ -188,6 +201,70 @@ def dibujar_personas_zona(imagen, almacen: Almacen, camara, zonas: Zonas) -> Non
             print(f"Zona de personas de '{camara.nombre}' guardada"
                   + (": toda la imagen." if zonas.personas == TODA_LA_IMAGEN else "."))
             return
+
+
+def dibujar_poligono(imagen, base: Zonas | None, instruccion: str, color) -> list | None:
+    """Polígono con clics (Enter cierra, Z deshace, N saltea = devuelve []). Esc = None."""
+    alto, ancho = imagen.shape[:2]
+    puntos: list[tuple[float, float]] = []
+
+    def al_hacer_clic(evento, x, y, _banderas, _param):
+        if evento == cv2.EVENT_LBUTTONDOWN:
+            puntos.append((x / ancho, y / alto))
+
+    cv2.setMouseCallback(VENTANA, al_hacer_clic)
+    while True:
+        vista = imagen.copy()
+        if base:
+            dibujar_zonas(vista, base)
+        px = [(int(x * ancho), int(y * alto)) for x, y in puntos]
+        for i, p in enumerate(px):
+            cv2.circle(vista, p, 6, color, -1)
+            if i:
+                cv2.line(vista, px[i - 1], p, color, 3)
+        if len(px) > 2:
+            cv2.line(vista, px[-1], px[0], color, 2)
+        dibujar_texto(vista, instruccion)
+        cv2.imshow(VENTANA, vista)
+        tecla = cv2.waitKey(30) & 0xFF
+        if tecla == 27 or cv2.getWindowProperty(VENTANA, cv2.WND_PROP_VISIBLE) < 1:
+            return None
+        if tecla in (ord("z"), ord("Z")) and puntos:
+            puntos.pop()
+        if tecla in (ord("n"), ord("N")):
+            return []
+        if tecla in (13, 10) and len(puntos) >= 3:
+            return puntos
+
+
+def dibujar_porton(almacen: Almacen, camara, imagen) -> None:
+    """Riel y llegada sobre las zonas que ya tiene la cámara (hace falta el patio antes)."""
+    zonas = almacen.cargar_zonas(camara.id)
+    if zonas is None:
+        raise SystemExit(f"'{camara.nombre}' no tiene zonas: dibujar primero el patio y el portón.")
+    alto, ancho = imagen.shape[:2]
+    cv2.namedWindow(VENTANA, cv2.WINDOW_NORMAL)
+    cv2.resizeWindow(VENTANA, min(ancho, 1280), min(alto, 720))
+    riel = dibujar_poligono(imagen, zonas, "4) Franja del RIEL del porton: clics y Enter. "
+                            "N = esta camara no ve el riel. Z deshace.", NARANJA)
+    if riel is None:
+        print("Salí sin guardar.")
+        cv2.destroyAllWindows()
+        return
+    zonas.riel = riel
+    llegada = dibujar_poligono(imagen, zonas, "5) Zona de LLEGADA: tu entrada frente al porton "
+                               "(no la calle). Clics y Enter. N = no ve la llegada.", CELESTE)
+    cv2.destroyAllWindows()
+    if llegada is None:
+        print("Salí sin guardar.")
+        return
+    zonas.llegada = llegada
+    almacen.guardar_zonas(camara.id, zonas)
+    resultado = imagen.copy()
+    dibujar_zonas(resultado, zonas)
+    cv2.imwrite(str(almacen.archivo_zonas(camara.id).with_suffix(".jpg")), resultado)
+    partes = [n for n, p in (("riel", riel), ("llegada", llegada)) if p]
+    print(f"Zonas del portón de '{camara.nombre}' guardadas: {', '.join(partes) or 'ninguna'}.")
 
 
 if __name__ == "__main__":

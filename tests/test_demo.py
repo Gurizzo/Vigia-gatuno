@@ -87,3 +87,31 @@ def test_detecciones_del_modelo_real_son_float_de_python():
     assert detecciones
     assert all(type(v) is float for d in detecciones for v in (d.x1, d.y1, d.x2, d.y2, d.confianza))
     json.dumps(normalizar(detecciones, 1280, 720))
+
+
+@pytest.mark.skipif(not hay_modelo, reason="falta modelos/yolox_s.onnx")
+def test_demo_del_porton_avisa_gato_libre_y_duda_y_no_el_auto_que_pasa():
+    """Con el modelo real y escenas inventadas: 4 autos (uno pasa de largo) y la cámara del
+    riel que se cae al final."""
+    from vigilancia.demo_porton import correr_demo_porton
+
+    class Reloj:
+        ahora = 1000.0
+
+        def __call__(self):
+            return self.ahora
+
+    reloj = Reloj()
+
+    def esperar(segundos):
+        reloj.ahora += max(segundos, 0.01)
+
+    # a 2 imágenes por segundo, para que la prueba no tarde tanto
+    avisos = correr_demo_porton(mostrar=False, reloj=reloj, al_esperar=esperar,
+                                imagenes_por_segundo=2)
+    assert avisos == [
+        "🚗 Llegó un auto — ⚠️ ¡el gato está sobre el riel!",
+        "🚗 Llegó un auto — ✅ el riel está libre",
+        "🚗 Llegó un auto — ❓ no puedo confirmar si el riel está libre "
+        "(la cámara del riel no manda imagen)",
+    ]

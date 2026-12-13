@@ -24,6 +24,7 @@ import yaml
 from dotenv import load_dotenv
 
 from .personas import ParametrosPersonas
+from .porton import ParametrosPorton
 from .secretos import borrar_secreto, enmascarar, guardar_secreto, obtener_secreto
 from .seguimiento import ParametrosSeguimiento, Zonas
 
@@ -90,6 +91,10 @@ def ruta_secundaria(ruta: str) -> str:
         if principal in ruta:
             return ruta.replace(principal, secundario)
     return ruta
+
+
+class AjustesIlegibles(ValueError):
+    """ajustes.yaml existe pero no se puede leer (roto o a medio escribir): no se escribe encima."""
 
 
 @dataclass
@@ -279,7 +284,9 @@ class Almacen:
         return Zonas(patio=[tuple(p) for p in datos["patio"]],
                      porton=(tuple(datos["porton"][0]), tuple(datos["porton"][1])),
                      signo_afuera=int(datos["signo_afuera"]),
-                     personas=[tuple(p) for p in datos.get("personas") or []])
+                     personas=[tuple(p) for p in datos.get("personas") or []],
+                     riel=[tuple(p) for p in datos.get("riel") or []],
+                     llegada=[tuple(p) for p in datos.get("llegada") or []])
 
     def guardar_zonas(self, id_camara: str, zonas: Zonas) -> None:
         archivo = self.archivo_zonas(id_camara)
@@ -291,17 +298,53 @@ class Almacen:
         }}
         if zonas.personas:
             datos["zonas"]["personas"] = [[round(x, 4), round(y, 4)] for x, y in zonas.personas]
+        for nombre in ("riel", "llegada"):
+            puntos = getattr(zonas, nombre)
+            if puntos:
+                datos["zonas"][nombre] = [[round(x, 4), round(y, 4)] for x, y in puntos]
         with open(archivo, "w", encoding="utf-8") as f:
             f.write("# Zonas dibujadas con la herramienta de zonas (coordenadas 0-1)\n")
             yaml.safe_dump(datos, f, allow_unicode=True, sort_keys=False)
 
-    # Telegram
-    def _leer_ajustes(self) -> dict:
-        if not self._archivo_ajustes.exists():
+    # ajustes.yaml: Telegram, modo casa sola, aviso de llegada y ventana del visor
+    def _leer_ajustes(self, estricto: bool = False) -> dict:
+        """Los ajustes como diccionario. Para leer un valor alcanza con `estricto=False`: un
+        archivo vacío, roto o que no es un diccionario se toma como vacío (el motor no se cae).
+        Antes de escribir se usa `estricto=True` (ver `_modificar_ajustes`): un archivo roto
+        levanta `AjustesIlegibles` en vez de devolver {} y borrar las demás secciones."""
+        try:
+            with open(self._archivo_ajustes, encoding="utf-8") as f:
+                datos = yaml.safe_load(f)
+        except FileNotFoundError:
             return {}
-        with open(self._archivo_ajustes, encoding="utf-8") as f:
-            datos = yaml.safe_load(f)
-        return datos if isinstance(datos, dict) else {}
+        except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+            if estricto:
+                raise AjustesIlegibles(str(self._archivo_ajustes)) from error
+            return {}
+        if datos is None:  # archivo vacío
+            return {}
+        if not isinstance(datos, dict):
+            if estricto:
+                raise AjustesIlegibles(str(self._archivo_ajustes))
+            return {}
+        return datos
+
+    def _modificar_ajustes(self, cambio: Callable[[dict], None], intentos: int = 5) -> dict:
+        """Relee ajustes.yaml justo antes de escribir, aplica `cambio` y escribe de forma
+        atómica. Si el archivo no se puede leer (por ejemplo, otro programa lo está escribiendo
+        sin .tmp), reintenta; si sigue igual, levanta `AjustesIlegibles` y no escribe nada:
+        mejor no guardar un cambio que perder las otras secciones."""
+        for intento in range(intentos):
+            try:
+                ajustes = self._leer_ajustes(estricto=True)
+                break
+            except AjustesIlegibles:
+                if intento == intentos - 1:
+                    raise
+                time.sleep(0.1)
+        cambio(ajustes)
+        self._escribir_ajustes(ajustes)
+        return ajustes
 
     def chat_telegram(self) -> str:
         return str(self._leer_ajustes().get("telegram_chat_id") or
@@ -332,9 +375,8 @@ class Almacen:
         return ParametrosPersonas.desde_dict(self._leer_ajustes().get("casa_sola"))
 
     def guardar_casa_sola(self, parametros: ParametrosPersonas) -> None:
-        ajustes = self._leer_ajustes()
-        ajustes["casa_sola"] = parametros.como_dict()
-        self._escribir_ajustes(ajustes)
+        self._modificar_ajustes(lambda ajustes: ajustes.__setitem__("casa_sola",
+                                                                    parametros.como_dict()))
 
     def actualizar_casa_sola(self, **cambios) -> ParametrosPersonas:
         """Cambia sólo esas claves del modo casa sola, releyendo el archivo justo antes de
@@ -343,13 +385,15 @@ class Almacen:
         desconocidas = set(cambios) - {f.name for f in fields(ParametrosPersonas)}
         if desconocidas:
             raise ValueError(f"Ajustes desconocidos: {sorted(desconocidas)}")
-        ajustes = self._leer_ajustes()
-        actual = ajustes.get("casa_sola")
-        datos = {**ParametrosPersonas.desde_dict(actual).como_dict(), **cambios}
-        parametros = ParametrosPersonas.desde_dict(datos)
-        ajustes["casa_sola"] = parametros.como_dict()
-        self._escribir_ajustes(ajustes)
-        return parametros
+        resultado: list[ParametrosPersonas] = []
+
+        def cambio(ajustes: dict) -> None:
+            actual = ParametrosPersonas.desde_dict(ajustes.get("casa_sola")).como_dict()
+            resultado.append(ParametrosPersonas.desde_dict({**actual, **cambios}))
+            ajustes["casa_sola"] = resultado[-1].como_dict()
+
+        self._modificar_ajustes(cambio)
+        return resultado[-1]
 
     def cambiar_casa_sola(self, activo: bool) -> ParametrosPersonas:
         """Prende o apaga el modo casa sola sin tocar sus demás ajustes."""
@@ -373,17 +417,31 @@ class Almacen:
         return tuple(int(v) for v in rect) if rect and len(rect) == 4 else None
 
     def guardar_ventana_visor(self, rect: tuple[int, int, int, int]) -> None:
-        ajustes = self._leer_ajustes()
-        ajustes["ventana_visor"] = [int(v) for v in rect]
-        with open(self._archivo_ajustes, "w", encoding="utf-8") as f:
-            yaml.safe_dump(ajustes, f, allow_unicode=True)
+        try:
+            self._modificar_ajustes(
+                lambda ajustes: ajustes.__setitem__("ventana_visor", [int(v) for v in rect]))
+        except AjustesIlegibles:
+            pass  # es sólo dónde abrir el visor: no vale la pena cortar su cierre
+
+    def porton(self) -> ParametrosPorton:
+        """Lo elegido en la ventana para el aviso de llegada (ver porton.py)."""
+        return ParametrosPorton.desde_dict(self._leer_ajustes().get("porton"))
+
+    def guardar_porton(self, parametros: ParametrosPorton) -> None:
+        # Relee justo antes de escribir y escribe atómico (el motor lee ajustes.yaml mientras
+        # vigila y /casasola lo cambia desde Telegram): no pisa la casa sola ni Telegram.
+        self._modificar_ajustes(lambda ajustes: ajustes.__setitem__("porton", {
+            "activo": bool(parametros.activo), "camara_riel": parametros.camara_riel,
+            "camara_llegada": parametros.camara_llegada,
+            "segundos_llegada": float(parametros.segundos_llegada),
+            "sensibilidad": parametros.sensibilidad,
+            "minutos_entre_avisos": float(parametros.minutos_entre_avisos),
+        }))
 
     def guardar_telegram(self, chat_id: str, token: str | None) -> None:
         """token=None deja el token guardado como estaba."""
-        ajustes = self._leer_ajustes()
-        ajustes["telegram_chat_id"] = chat_id.strip()
-        with open(self._archivo_ajustes, "w", encoding="utf-8") as f:
-            yaml.safe_dump(ajustes, f, allow_unicode=True)
+        self._modificar_ajustes(
+            lambda ajustes: ajustes.__setitem__("telegram_chat_id", chat_id.strip()))
         if token is not None:
             guardar_secreto("telegram", token.strip())
 

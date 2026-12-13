@@ -301,11 +301,18 @@ def main() -> None:
                             help="cuántas cámaras simular (predeterminado: 2)")
     analizador.add_argument("--casa-sola", action="store_true",
                             help="demo del modo casa sola (aviso si entra una persona)")
+    analizador.add_argument("--porton", action="store_true",
+                            help="demo del aviso al llegar en auto (gato sobre el riel)")
     argumentos = analizador.parse_args()
     if argumentos.casa_sola:
         from .demo_casa_sola import correr_demo_casa_sola
         avisos = correr_demo_casa_sola(mostrar=not argumentos.grabar, grabar=argumentos.grabar)
         print(f"Fin de la demo. Avisos: {', '.join(f'{t} (segundo {s:g})' for s, t in avisos) or 'ninguno'}.")
+        return
+    if argumentos.porton:
+        from .demo_porton import correr_demo_porton
+        avisos = correr_demo_porton()
+        print(f"Fin de la demo. Avisos de llegada: {len(avisos)}.")
         return
     if argumentos.camaras == 1:
         tipos = correr_demo(argumentos.grabar, mostrar=not argumentos.grabar)

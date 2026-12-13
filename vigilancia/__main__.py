@@ -27,9 +27,10 @@ from .configuracion import (RAIZ, Almacen, Camara, Configuracion, cargar_configu
                             camaras_a_vigilar, elegir_camara)
 from .detector import DetectorGatos
 from .comandos import EscuchaComandos
-from .dibujo import (dibujar_detecciones, dibujar_personas, dibujar_texto, dibujar_zona_personas,
-                     dibujar_zonas, sin_tildes)
+from .dibujo import (AMARILLO, ROJO, VERDE, dibujar_detecciones, dibujar_personas, dibujar_texto,
+                     dibujar_zona_personas, dibujar_zonas, sin_tildes)
 from .motor import CamaraVigilada, MotorVarias
+from .porton import GATO, LIBRE, ParametrosPorton, VigiaPorton
 from .seguimiento import MonitorGato
 from .visor import CuadroSuelto, Fuente, Visor, esperar
 
@@ -111,6 +112,40 @@ def escuchar_telegram(configuracion: Configuracion, almacen: Almacen,
           "(sólo desde tu chat).", flush=True)
     return EscuchaComandos(telegram, almacen.chat_telegram(), almacen.cambiar_casa_sola,
                            almacen.casa_sola).iniciar()
+
+
+def dibujar_riel(recorte, cajas, estado: str):
+    """Foto del aviso de llegada: el recorte del riel con el gato marcado y el estado."""
+    vista = recorte.copy()
+    color = {GATO: ROJO, LIBRE: VERDE}.get(estado, AMARILLO)
+    k = max(1.0, vista.shape[1] / 900)
+    for x1, y1, x2, y2, confianza in cajas:
+        cv2.rectangle(vista, (int(x1), int(y1)), (int(x2), int(y2)), color, int(2 * k))
+        cv2.putText(vista, f"gato {confianza:.0%}", (int(x1), max(int(15 * k), int(y1 - 6 * k))),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6 * k, color, int(2 * k))
+    cv2.rectangle(vista, (0, 0), (vista.shape[1] - 1, vista.shape[0] - 1), color, int(4 * k))
+    return vista
+
+
+def preparar_porton(parametros: ParametrosPorton, almacen: Almacen,
+                    vigiladas: list[CamaraVigilada]) -> VigiaPorton | None:
+    """El aviso de llegada, si está activado y sus dos cámaras se vigilan y tienen sus zonas."""
+    if not parametros.activo:
+        return None
+    ids = {c.id: c for c in vigiladas}
+    riel, llegada = ids.get(parametros.camara_riel), ids.get(parametros.camara_llegada)
+    problema = None
+    if riel is None or llegada is None:
+        problema = "la cámara del riel y la de llegada tienen que estar marcadas para vigilar"
+    elif len(riel.zonas.riel) < 3:
+        problema = f"falta dibujar la zona del riel en «{riel.nombre}»"
+    elif len(llegada.zonas.llegada) < 3:
+        problema = f"falta dibujar la zona de llegada en «{llegada.nombre}»"
+    if problema:
+        print(f"Aviso de llegada desactivado: {problema}.", flush=True)
+        return None
+    print(f"Aviso de llegada: riel en «{riel.nombre}», llegada en «{llegada.nombre}».", flush=True)
+    return VigiaPorton(parametros, riel.zonas.riel, llegada.zonas.llegada, dibujar_riel)
 
 
 def preparar_camara(camara: Camara, lector, configuracion: Configuracion, almacen: Almacen,
@@ -240,9 +275,11 @@ def main() -> None:
             lectores.append(lector)
         vigiladas.append(preparar_camara(camara, lector, configuracion, almacen, telegram,
                                          prueba=bool(argumentos.video)))
+    porton = None if argumentos.video else preparar_porton(almacen.porton(), almacen, vigiladas)
     motor = MotorVarias(vigiladas, detector, configuracion.detector["imagenes_por_segundo"],
                         minutos_aviso_caida=configuracion.alertas.get("minutos_camara_caida", 5),
-                        casa_sola=almacen.casa_sola())
+                        casa_sola=almacen.casa_sola(),
+                        porton=porton)
     motor.ajustar_detector(int(configuracion.detector.get("hilos", 0) or 0))
     if motor.casa_sola.activo:
         print(f"Modo casa sola ACTIVADO ({motor.casa_sola.describir_cuando()}): aviso si entra "
