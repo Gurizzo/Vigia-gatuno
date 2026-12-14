@@ -206,3 +206,59 @@ def test_sin_conexion_real_por_proxy_caido(monkeypatch, tmp_path):
     monkeypatch.setenv("NO_PROXY", "")
     assert act.consultar(espera=2) is None
     assert act.buscar("1.1.0", HOY, tmp_path / "a.json", act.consultar) is None
+
+
+# --- qué se descarga: instalador, .zip portable o la página ---
+def respuesta_con_archivos(etiqueta, *nombres):
+    import json
+    return json.dumps({"tag_name": etiqueta, "draft": False, "prerelease": False,
+                       "html_url": "https://malo.example/x",
+                       "assets": [{"name": n, "browser_download_url": "https://malo.example/" + n}
+                                  for n in nombres]})
+
+
+def test_instalado_descarga_el_setup_y_portable_el_zip():
+    texto = respuesta_con_archivos("v1.4.0", "VigiaGatuno-v1.4.0-setup.exe",
+                                   "VigiaGatuno-v1.4.0-win64.zip")
+    base = "https://github.com/Gurizzo/Vigia-gatuno/releases/download/v1.4.0/"
+    assert act.leer_respuesta(texto, act.INSTALADOR).pagina == base + "VigiaGatuno-v1.4.0-setup.exe"
+    assert act.leer_respuesta(texto, act.PORTABLE).pagina == base + "VigiaGatuno-v1.4.0-win64.zip"
+    # desde el código fuente, la página del Release
+    assert act.leer_respuesta(texto).pagina.endswith("/releases/tag/v1.4.0")
+
+
+def test_si_el_release_no_trae_ese_archivo_va_a_la_pagina():
+    solo_zip = respuesta_con_archivos("v1.4.0", "VigiaGatuno-v1.4.0-win64.zip")
+    assert act.leer_respuesta(solo_zip, act.INSTALADOR).pagina.endswith("/releases/tag/v1.4.0")
+    # un archivo con otro nombre (o de otra versión) no cuenta
+    raro = respuesta_con_archivos("v1.4.0", "VigiaGatuno-v1.3.0-setup.exe", "setup.exe")
+    assert act.leer_respuesta(raro, act.INSTALADOR).pagina.endswith("/releases/tag/v1.4.0")
+    import json
+    sin_lista = json.dumps({"tag_name": "v1.4.0", "draft": False, "prerelease": False,
+                            "assets": "no"})
+    assert act.leer_respuesta(sin_lista, act.INSTALADOR).pagina.endswith("/releases/tag/v1.4.0")
+
+
+def test_variante_segun_como_corre(tmp_path):
+    exe = tmp_path / "VigiaGatuno.exe"
+    assert act.variante(False, exe) == act.CODIGO
+    assert act.variante(True, exe) == act.PORTABLE
+    (tmp_path / act.MARCA_DE_INSTALACION).write_text("x", encoding="utf-8")
+    assert act.variante(True, exe) == act.INSTALADOR
+
+
+def test_buscar_usa_la_variante(tmp_path):
+    texto = respuesta_con_archivos("v9.0.0", "VigiaGatuno-v9.0.0-setup.exe")
+    aviso = act.buscar("1.3.0", HOY, tmp_path / "a.json", lambda: texto, act.INSTALADOR)
+    assert aviso.pagina.endswith("/download/v9.0.0/VigiaGatuno-v9.0.0-setup.exe")
+
+
+def test_los_nombres_coinciden_con_los_que_arma_el_release():
+    from vigilancia.configuracion import RAIZ
+    iss = (RAIZ / "empaquetado" / "VigiaGatuno.iss").read_text(encoding="utf-8-sig")
+    script = (RAIZ / "empaquetado" / "armar_release.py").read_text(encoding="utf-8")
+    assert "OutputBaseFilename=VigiaGatuno-v{#Version}-setup" in iss
+    assert act.archivo_de_descarga("v1.4.0", act.INSTALADOR) == "VigiaGatuno-v1.4.0-setup.exe"
+    assert 'f"VigiaGatuno-v{version}-win64.zip"' in script
+    assert act.archivo_de_descarga("v1.4.0", act.PORTABLE) == "VigiaGatuno-v1.4.0-win64.zip"
+    assert 'Source: "instalado.txt"' in iss and act.MARCA_DE_INSTALACION == "instalado.txt"

@@ -20,6 +20,12 @@ from typing import Callable
 
 URL_ULTIMA_VERSION = "https://api.github.com/repos/Gurizzo/Vigia-gatuno/releases/latest"
 PREFIJO_DE_PAGINA = "https://github.com/Gurizzo/Vigia-gatuno/releases/tag/"
+PREFIJO_DE_DESCARGA = "https://github.com/Gurizzo/Vigia-gatuno/releases/download/"
+
+# Qué se descarga según cómo está la app: el instalador escribe `instalado.txt` junto al
+# ejecutable; el .zip portable no lo trae; desde el código fuente no hay ejecutable.
+INSTALADOR, PORTABLE, CODIGO = "instalador", "portable", "codigo"
+MARCA_DE_INSTALACION = "instalado.txt"
 TAMANIO_MAXIMO_BYTES = 256 * 1024  # la respuesta real pesa unos pocos KB
 ESPERA_MAXIMA_SEGUNDOS = 5   # por operación de red
 TOPE_TOTAL_SEGUNDOS = 10     # la consulta entera
@@ -30,9 +36,26 @@ _FORMATO_DE_VERSION = re.compile(r"[vV]?([0-9]{1,9}(?:\.[0-9]{1,9}){1,3})")
 
 @dataclass(frozen=True)
 class AvisoDeVersion:
-    """Versión nueva publicada: su etiqueta (por ejemplo "v1.2.0") y la página del Release."""
+    """Versión nueva publicada: su etiqueta (por ejemplo "v1.2.0") y el enlace de «Descargar»:
+    el archivo que corresponde (setup o .zip) o, si el Release no lo trae, su página."""
     etiqueta: str
     pagina: str
+
+
+def variante(congelado: bool, ejecutable: str | Path) -> str:
+    """INSTALADOR, PORTABLE o CODIGO (ver MARCA_DE_INSTALACION)."""
+    if not congelado:
+        return CODIGO
+    return INSTALADOR if (Path(ejecutable).parent / MARCA_DE_INSTALACION).exists() else PORTABLE
+
+
+def archivo_de_descarga(etiqueta: str, cual: str) -> str | None:
+    """Nombre del archivo del Release para esa variante (el que arma armar_release.py)."""
+    if cual == INSTALADOR:
+        return f"VigiaGatuno-{etiqueta}-setup.exe"
+    if cual == PORTABLE:
+        return f"VigiaGatuno-{etiqueta}-win64.zip"
+    return None
 
 
 def leer_version(etiqueta: object) -> tuple[int, int, int, int] | None:
@@ -46,11 +69,13 @@ def leer_version(etiqueta: object) -> tuple[int, int, int, int] | None:
     return tuple(partes + [0] * (4 - len(partes)))  # type: ignore[return-value]
 
 
-def leer_respuesta(texto: str | bytes | None) -> AvisoDeVersion | None:
+def leer_respuesta(texto: str | bytes | None, cual: str = CODIGO) -> AvisoDeVersion | None:
     """Lee la respuesta de la API. None si no es un Release final con etiqueta de versión.
 
-    El enlace se arma con la etiqueta ya validada, sin usar el `html_url` de la respuesta:
-    así sólo puede ser un Release de este repo."""
+    El enlace se arma con la etiqueta ya validada, sin usar el `html_url` ni las URL de los
+    archivos de la respuesta: así sólo puede ser un Release de este repo. Si el Release trae el
+    archivo de esta variante (`cual`), con ese nombre exacto, el enlace lo descarga; si no, va a
+    la página del Release."""
     if texto is None:
         return None
     try:
@@ -64,6 +89,11 @@ def leer_respuesta(texto: str | bytes | None) -> AvisoDeVersion | None:
     etiqueta = raiz.get("tag_name")
     if leer_version(etiqueta) is None:
         return None
+    archivo = archivo_de_descarga(etiqueta, cual)
+    archivos = raiz.get("assets")
+    nombres = {a.get("name") for a in archivos if isinstance(a, dict)} if isinstance(archivos, list) else set()
+    if archivo and archivo in nombres:
+        return AvisoDeVersion(etiqueta, f"{PREFIJO_DE_DESCARGA}{etiqueta}/{archivo}")
     return AvisoDeVersion(etiqueta, PREFIJO_DE_PAGINA + etiqueta)
 
 
@@ -91,7 +121,7 @@ def _guardar_estado(estado: dict, archivo: Path) -> None:
 
 
 def buscar(instalada: str, hoy: date, archivo: Path,
-           consultar_fn: Callable[[], bytes | None]) -> AvisoDeVersion | None:
+           consultar_fn: Callable[[], bytes | None], cual: str = CODIGO) -> AvisoDeVersion | None:
     """El aviso a mostrar, o None si hoy ya se consultó, no hay nada nuevo o algo falló. Nunca lanza."""
     try:
         estado = _cargar_estado(archivo)
@@ -102,7 +132,7 @@ def buscar(instalada: str, hoy: date, archivo: Path,
         estado["ultima_consulta"] = hoy.isoformat()
         _guardar_estado(estado, archivo)
 
-        aviso = leer_respuesta(consultar_fn())
+        aviso = leer_respuesta(consultar_fn(), cual)
         descartada = estado.get("version_descartada")
         if aviso and hay_que_avisar(aviso.etiqueta, instalada,
                                     descartada if isinstance(descartada, str) else None):

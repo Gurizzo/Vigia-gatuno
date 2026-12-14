@@ -1,0 +1,2 @@
+Instalado con VigiaGatuno-vX.Y.Z-setup.exe. La app lo usa para que el aviso de version nueva
+ofrezca el instalador (en vez del .zip portable). Se borra al desinstalar.

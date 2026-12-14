@@ -816,7 +816,8 @@ class VentanaPrincipal(tk.Tk):
 
         en_segundo_plano(self, lambda: actualizaciones.buscar(
             version.VERSION, date.today(), self.archivo_actualizaciones,
-            actualizaciones.consultar), al_terminar)
+            actualizaciones.consultar, actualizaciones.variante(CONGELADO, sys.executable)),
+            al_terminar)
 
     def _descartar_version(self, aviso) -> None:
         actualizaciones.descartar(aviso, self.archivo_actualizaciones)

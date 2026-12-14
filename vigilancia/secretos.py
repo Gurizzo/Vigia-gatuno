@@ -5,10 +5,15 @@ Nunca se escriben en archivos de texto ni en el repo.
 
 from __future__ import annotations
 
+import os
+
 import keyring
 from keyring.errors import PasswordDeleteError
 
-SERVICIO = "Vigilancia"
+# Nombre del servicio en el Administrador de credenciales. VIGILANCIA_CREDENCIALES lo cambia
+# para probar (la app instalada, el desinstalador) sin tocar las claves de verdad, igual que
+# VIGILANCIA_DATOS hace con la carpeta de datos.
+SERVICIO = os.environ.get("VIGILANCIA_CREDENCIALES", "").strip() or "Vigilancia"
 
 
 def guardar_secreto(nombre: str, valor: str) -> None:

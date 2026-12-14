@@ -83,8 +83,13 @@ afuera o deja de verse en el patio.
 - `Vigilancia.bat`: prepara el entorno la primera vez y abre la ventana.
 - `lanzador.py`: entrada del ejecutable; sin argumentos abre la ventana y con
   `--modulo X` corre un módulo de la lista permitida (motor, visor, zonas, demo).
-- `empaquetado/`: `VigiaGatuno.spec` (PyInstaller, onedir, sin consola), `armar_release.py`
-  (arma el zip con `.bat` de demo, LEEME y licencias) y `requirements.txt` (PyInstaller fijado).
+- `empaquetado/`: `VigiaGatuno.spec` (PyInstaller, onedir, sin consola; versión, nombre y autor
+  en las propiedades del `.exe`), `armar_release.py` (arma el zip con `.bat` de demo, LEEME y
+  licencias y, si encuentra Inno Setup 6, el instalador), `VigiaGatuno.iss` (Inno Setup),
+  `instalado.txt` (la marca que deja el instalador) y `requirements.txt` (PyInstaller fijado).
+- `vigilancia/desinstalar.py`: `VigiaGatuno.exe --borrar-configuracion` (lo llama el
+  desinstalador sólo si la persona dice que sí): borra lo que la app dejó en la carpeta de
+  datos (la carpeta, sólo si queda vacía) y las credenciales del servicio de la app. Probado en `tests/test_desinstalar.py`.
 
 ## Decisiones
 - **Ventana en Tkinter**: viene con Python y no abre puertos (una web local sí). La vigilancia
@@ -286,6 +291,26 @@ afuera o deja de verse en el patio.
     «3 gatos a la vista», «ningún gato a la vista (avisa si sigue así)».
   - Si falta `yolox_m.onnx` se usa `modelo_respaldo` (YOLOX-S) con un aviso en el registro: así
     sigue andando el CI (baja sólo YOLOX-S) y una carpeta vieja sin el modelo nuevo.
+
+- **Instalador** (Inno Setup 6, gratis para uso no comercial; `winget install
+  JRSoftware.InnoSetup`, por usuario): por usuario sin administrador (`{autopf}` con
+  `PrivilegesRequired=lowest` = `%LOCALAPPDATA%\Programs\Vigia gatuno`), `AppId` fijo (no
+  cambiarlo: es lo que permite actualizar encima). Accesos directos con el AppUserModelID
+  `Gurizzo.VigiaGatuno` (el mismo que pone `icono.py`). Al desinstalar, `CurUninstallStepChanged
+  (usUninstall)` pregunta (No por defecto) y, con Sí, corre `--borrar-configuracion` antes de
+  borrar los archivos; con `/SILENT` no pregunta ni borra. La app no guarda nada en
+  `%LOCALAPPDATA%`. `VIGILANCIA_CREDENCIALES` cambia el servicio del Administrador de
+  credenciales para probar sin tocar las claves reales (junto con `VIGILANCIA_DATOS`).
+  Auditoría (13/12/2026): sin `PrivilegesRequiredOverridesAllowed` (instalado o desinstalado
+  como administrador, `--borrar-configuracion` podría tocar la carpeta de otra cuenta). Se
+  borran sólo las entradas de `PROPIOS` (y temporales de `ajustes.yaml`), y la carpeta sólo si
+  queda vacía; si no hay `camaras.yaml` ni `ajustes.yaml`, no se toca nada.
+  `Vigilancia.bat` usa YOLOX-M sólo si su SHA-256 coincide.
+- **Aviso de versión según la variante** (`actualizaciones.variante`): instalada (hay
+  `instalado.txt` junto al `.exe`) → `VigiaGatuno-vX-setup.exe`; portable → `-win64.zip`; desde
+  el código → la página. El enlace se arma con el prefijo fijo de descargas, la etiqueta
+  validada y el nombre esperado, y sólo si el Release trae un archivo con ese nombre exacto (nunca
+  con las URL de la respuesta); si no, la página del Release.
 
 ## Pendientes
 - Detección: medir con una persona real caminando por el patio (que el filtro de movimiento y el

@@ -1,0 +1,33 @@
+# Cambios
+
+Formato: una sección por versión, la más nueva arriba. Fechas en dd/mm/aaaa.
+
+## 1.3.0 (sin publicar)
+
+- **Detección de gatos vistos desde arriba**: colores en el orden que espera el modelo (BGR),
+  mosaico de 2 recortes y YOLOX-M por defecto, a 1 imagen por segundo. En la cámara real pasó de
+  0 a 12 gatos de 12 de día y de 0 a 6 de 8 de noche. Si falta YOLOX-M usa YOLOX-S y lo avisa.
+- Un **perro cuenta como gato** (`perro_es_gato`); ninguno de los dos cuenta como persona.
+- **Personas falsas**: «persona» tiene que ganarle a gato y perro, no estar encima de un animal
+  y, en el modo casa sola, haberse movido (`movimiento_minimo`): un contador de agua o una maceta
+  no avisan.
+- El cartel dice cuántos gatos ve («3 gatos a la vista») en vez de «gato: sin ver (armado)».
+- **Instalador para Windows** (`VigiaGatuno-v1.3.0-setup.exe`, Inno Setup): sin permisos de
+  administrador, accesos directos en el escritorio y el menú Inicio, desinstalación desde
+  Windows que pregunta si borrar la configuración (por defecto no). Sigue el `.zip` portable.
+- El aviso de versión nueva descarga el instalador o el `.zip` según cómo esté la app.
+- El `.exe` tiene versión, nombre y autor en sus propiedades.
+
+## 1.2.0
+
+No se publicó: sus cambios (aviso de versión nueva, «Acerca de», alarma de personas por cámara y
+por horario, aviso al llegar en auto) salen con la 1.3.0.
+
+## 1.1.0 (11/12/2026)
+
+- Todas las cámaras en un solo proceso, con un solo detector por turnos.
+- Release con un `.zip` autocontenido para Windows.
+
+## 1.0.0
+
+- Primera versión: aviso por Telegram cuando el gato cruza el portón o deja de verse.

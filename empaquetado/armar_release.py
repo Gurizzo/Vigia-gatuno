@@ -4,13 +4,16 @@
   .venv\\Scripts\\python empaquetado\\armar_release.py
 
 La versión sale de vigilancia/version.py (la misma que muestra la app). Deja
-dist\\VigiaGatuno-v<versión>-win64.zip. No mete nada del usuario: ni %APPDATA%, ni .env,
+dist\\VigiaGatuno-v<versión>-win64.zip (portable) y, si está Inno Setup 6 (gratis:
+`winget install JRSoftware.InnoSetup`), dist\\VigiaGatuno-v<versión>-setup.exe (instalador,
+empaquetado/VigiaGatuno.iss). No mete nada del usuario: ni %APPDATA%, ni .env,
 ni capturas; sólo el código, config.yaml, el modelo YOLOX, las fotos de gato de la demo y el logo.
 """
 
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -148,6 +151,27 @@ def copiar_licencias(destino: Path) -> None:
         TERCEROS.format(sha_m=sha_m, sha_s=sha_s, python=sys.version.split()[0]), encoding="utf-8")
 
 
+def buscar_iscc() -> Path | None:
+    """El compilador de Inno Setup: variable ISCC o las carpetas donde lo deja el instalador."""
+    candidatos = [os.environ.get("ISCC", "")]
+    for base in ("LOCALAPPDATA", "ProgramFiles(x86)", "ProgramFiles"):
+        if os.environ.get(base):
+            sub = "Programs/Inno Setup 6" if base == "LOCALAPPDATA" else "Inno Setup 6"
+            candidatos.append(str(Path(os.environ[base]) / sub / "ISCC.exe"))
+    return next((Path(c) for c in candidatos if c and Path(c).is_file()), None)
+
+
+def armar_instalador(carpeta: Path, dist: Path, version: str) -> Path | None:
+    iscc = buscar_iscc()
+    if iscc is None:
+        print("Sin Inno Setup 6: no se arma el instalador (winget install JRSoftware.InnoSetup).")
+        return None
+    subprocess.run([str(iscc), "/Q", f"/DVersion={version}", f"/DCarpeta={carpeta}",
+                    f"/DSalida={dist}", str(RAIZ / "empaquetado" / "VigiaGatuno.iss")],
+                   check=True)
+    return dist / f"VigiaGatuno-v{version}-setup.exe"
+
+
 def main() -> None:
     version = VERSION
     if len(sys.argv) > 1 and sys.argv[1].lstrip("v") != VERSION:
@@ -177,6 +201,9 @@ def main() -> None:
             if ruta.is_file():
                 archivo_zip.write(ruta, Path("VigiaGatuno") / ruta.relative_to(carpeta))
     print(f"Listo: {zip_final} ({zip_final.stat().st_size / 2**20:.1f} MB)")
+    instalador = armar_instalador(carpeta, dist, version)
+    if instalador:
+        print(f"Listo: {instalador} ({instalador.stat().st_size / 2**20:.1f} MB)")
 
 
 if __name__ == "__main__":

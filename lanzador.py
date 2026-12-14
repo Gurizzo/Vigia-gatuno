@@ -3,6 +3,8 @@
   VigiaGatuno.exe                              abre la ventana
   VigiaGatuno.exe --modulo vigilancia.demo     corre un módulo (la ventana lanza así el motor,
                                                el visor, las zonas y la demo)
+  VigiaGatuno.exe --borrar-configuracion       borra cámaras, zonas, ajustes y credenciales
+                                               (lo usa el desinstalador si la persona dice sí)
 """
 
 import msvcrt
@@ -32,7 +34,10 @@ MODULOS = {"vigilancia", "vigilancia.visor", "vigilancia.zonas", "vigilancia.dem
 
 if __name__ == "__main__":
     _reparar_salida()
-    if len(sys.argv) > 2 and sys.argv[1] == "--modulo":
+    if sys.argv[1:] == ["--borrar-configuracion"]:
+        from vigilancia.desinstalar import main as borrar_configuracion
+        borrar_configuracion()
+    elif len(sys.argv) > 2 and sys.argv[1] == "--modulo":
         modulo = sys.argv[2]
         if modulo not in MODULOS:
             raise SystemExit(f"Módulo desconocido: {modulo}")
