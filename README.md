@@ -38,10 +38,25 @@ cuando hace un rato que no se lo ve.
 *Escenas inventadas (dibujadas con OpenCV). Los gatos son una foto CC0 y el gato del autor
 (recortado, sin fondo): la demo no muestra ninguna cámara real.*
 
-**Descarga para Windows (64 bits):**
-[`VigiaGatuno-v1.1.0-win64.zip`](https://github.com/Gurizzo/Vigia-gatuno/releases/latest/download/VigiaGatuno-v1.1.0-win64.zip)
-(~100 MB, [todos los Releases](../../releases)). Trae un ejecutable autocontenido: **no hace
-falta instalar Python**. Descomprimirlo en cualquier carpeta y:
+**Descarga para Windows (64 bits)**, desde la v1.3.0 ([todos los Releases](../../releases)). Las
+dos traen un ejecutable autocontenido: **no hace falta instalar Python**.
+
+- **Instalador (lo más cómodo):**
+  [`VigiaGatuno-v1.3.0-setup.exe`](https://github.com/Gurizzo/Vigia-gatuno/releases/latest/download/VigiaGatuno-v1.3.0-setup.exe).
+  Se instala **sin permisos de administrador**, en la carpeta del usuario
+  (`%LOCALAPPDATA%\Programs\Vigia gatuno`), con acceso directo en el **menú Inicio** y, si querés,
+  en el **escritorio**, con el ícono del gato (también «Vigía gatuno - probar con cámara
+  simulada»). Para actualizar, se instala la versión nueva encima. Se desinstala desde
+  **Configuración > Aplicaciones**: pregunta si querés borrar también la configuración (cámaras,
+  zonas, ajustes, fotos y las contraseñas guardadas); **por defecto no borra nada**, y en la
+  desinstalación silenciosa (`/SILENT`) tampoco.
+- **Portable:**
+  [`VigiaGatuno-v1.3.0-win64.zip`](https://github.com/Gurizzo/Vigia-gatuno/releases/latest/download/VigiaGatuno-v1.3.0-win64.zip).
+  Sin instalar: se descomprime en cualquier carpeta.
+
+El aviso de versión nueva ofrece el mismo tipo de descarga que usás: la app instalada, el
+instalador; la portable, el `.zip` (si el Release no lo trae, abre su página). Con la app
+instalada o descomprimida:
 
 - **Probarla sin cámara:** doble clic en **`Probar con camara simulada.bat`**, o abrir
   `VigiaGatuno.exe` y tocar **Probar con cámara simulada**: abre **dos cámaras simuladas** en
@@ -50,8 +65,8 @@ falta instalar Python**. Descomprimirlo en cualquier carpeta y:
   [Instalación y uso](#instalación-y-uso-sin-terminal). El zip no trae ninguna configuración:
   las cámaras, contraseñas y el bot se cargan en la ventana.
 
-Windows SmartScreen puede avisar porque el ejecutable no está firmado: "Más información" >
-"Ejecutar de todas formas". Desde el código fuente, la demo es
+Windows SmartScreen puede avisar porque el ejecutable y el instalador no están firmados: "Más
+información" > "Ejecutar de todas formas". Desde el código fuente, la demo es
 `.venv\Scripts\python -m vigilancia.demo` (`--camaras 1` para una sola, hasta `--camaras 4`).
 
 El modo demo usa **cámaras simuladas**: el video se genera por código (patio de adoquines, muro y
@@ -395,6 +410,7 @@ ruta tiene `{usuario}` y `{clave}` se reemplazan ahí; si no, van en la URL
 
 ```powershell
 .venv\Scripts\python -m pip install -r empaquetado\requirements.txt
+winget install JRSoftware.InnoSetup   # una vez, para el instalador (gratis)
 .venv\Scripts\python empaquetado\armar_release.py
 ```
 
@@ -403,7 +419,12 @@ de versión nueva): para un Release nuevo se cambia sólo ahí, y la etiqueta de
 ser `vX.Y.Z` con ese mismo número. Deja `dist\VigiaGatuno-v<versión>-win64.zip`, armado con PyInstaller (carpeta con
 `VigiaGatuno.exe`, sin consola). Incluye el modelo YOLOX, `config.yaml`, la foto CC0, el
 `.bat` de la demo, un `LEEME.txt` y la carpeta `licencias` con las licencias de cada
-componente. No incluye nada de `%APPDATA%\Vigilancia` ni del `.env`.
+componente. No incluye nada de `%APPDATA%\Vigilancia` ni del `.env`. Con
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) instalado deja además
+`dist\VigiaGatuno-v<versión>-setup.exe` (`empaquetado/VigiaGatuno.iss`), con la misma carpeta y
+un `instalado.txt` que le dice a la app que está instalada. El `.exe` lleva en sus propiedades el
+ícono, la versión y el autor. Inno Setup es gratis para este uso (no comercial); los instaladores
+que arma no tienen condiciones de licencia.
 
 ## Pruebas
 
