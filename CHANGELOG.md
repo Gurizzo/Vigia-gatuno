@@ -2,7 +2,7 @@
 
 Formato: una sección por versión, la más nueva arriba. Fechas en dd/mm/aaaa.
 
-## 1.3.0 (sin publicar)
+## 1.3.0 (14/12/2026)
 
 - **Detección de gatos vistos desde arriba**: colores en el orden que espera el modelo (BGR),
   mosaico de 2 recortes y YOLOX-M por defecto, a 1 imagen por segundo. En la cámara real pasó de
