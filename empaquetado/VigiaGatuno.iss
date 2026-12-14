@@ -35,7 +35,6 @@ VersionInfoDescription=Instalador de Vigía gatuno
 VersionInfoProductName=Vigía gatuno
 VersionInfoProductVersion={#Version}
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
 DefaultDirName={autopf}\Vigia gatuno
 DefaultGroupName=Vigía gatuno
 DisableProgramGroupPage=yes

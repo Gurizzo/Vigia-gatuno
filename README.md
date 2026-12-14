@@ -447,6 +447,17 @@ una consulta por día, «Ahora no», respuestas inválidas o enormes, redireccio
 sin conexión) y que el «Acerca de» coincida con este README: no usan cámaras, la red ni
 credenciales reales.
 
+**Variables sólo para pruebas** (para probar la app, el instalador o la desinstalación sin tocar
+los datos de verdad; no hacen falta para usarla):
+
+| Variable | Qué cambia |
+|---|---|
+| `VIGILANCIA_DATOS` | La carpeta de datos (en vez de `%APPDATA%\Vigilancia`). Usar una carpeta de prueba con datos inventados. |
+| `VIGILANCIA_CREDENCIALES` | El nombre del servicio en el Administrador de credenciales (en vez de `Vigilancia`), así las claves de prueba no se mezclan con las reales. |
+
+Con las dos puestas, «Sí, borrar la configuración» al desinstalar borra sólo la carpeta y las
+credenciales de prueba.
+
 ## Privacidad
 
 Las imágenes de las cámaras, las zonas y las cámaras se guardan en `%APPDATA%\Vigilancia`, fuera

@@ -2,10 +2,11 @@
 
   VigiaGatuno.exe --borrar-configuracion
 
-Borra la carpeta de datos (`%APPDATA%\\Vigilancia` o `VIGILANCIA_DATOS`: cámaras, zonas,
-ajustes, estado, evidencias y el estado del aviso de versión) y las credenciales que guardó la
-app en el Administrador de credenciales de Windows: sólo las de su servicio (`Vigilancia` o
-`VIGILANCIA_CREDENCIALES`), nunca otras. La app no guarda nada en `%LOCALAPPDATA%`.
+Borra lo que la app guardó en su carpeta de datos (`%APPDATA%\\Vigilancia` o `VIGILANCIA_DATOS`:
+cámaras, zonas, ajustes, estado, evidencias, capturas y el estado del aviso de versión), y la
+carpeta sólo si queda vacía. Además, las credenciales que guardó la app en el Administrador de
+credenciales de Windows: sólo las de su servicio (`Vigilancia` o `VIGILANCIA_CREDENCIALES`),
+nunca otras. La app no guarda nada en `%LOCALAPPDATA%`.
 Probado en tests/test_desinstalar.py (con un almacén de credenciales simulado).
 """
 
@@ -16,17 +17,47 @@ import sys
 from pathlib import Path
 from typing import Callable, Iterable
 
-# Archivos que deja la app: si la carpeta no tiene ninguno, no es la de la app y no se toca
-# (por ejemplo, VIGILANCIA_DATOS apuntando por error a otra carpeta).
+# Lo único que deja la app en su carpeta de datos: sólo esto se borra, nunca la carpeta entera.
+# Al final la carpeta se quita sólo si quedó vacía (si alguien guardó algo suyo ahí, queda).
 PROPIOS = ("camaras.yaml", "ajustes.yaml", "actualizaciones.json", "zonas", "estado",
            "evidencias", "capturas")
+# Temporales de las escrituras atómicas que pudieron quedar si la app se cortó a la mitad.
+TEMPORALES = ("ajustes.yaml.*.tmp",)
+# Si no está alguno de estos, no es la carpeta de la app (por ejemplo, VIGILANCIA_DATOS
+# apuntando por error a otra carpeta) y no se toca nada.
+SENIALES = ("camaras.yaml", "ajustes.yaml")
 
 
 def es_carpeta_de_la_app(carpeta: Path) -> bool:
     carpeta = Path(carpeta)
     if not carpeta.is_dir() or carpeta.parent == carpeta or carpeta == Path.home():
         return False
-    return any((carpeta / nombre).exists() for nombre in PROPIOS)
+    return any((carpeta / nombre).is_file() for nombre in SENIALES)
+
+
+def borrar_carpeta_de_datos(carpeta: Path) -> list[str]:
+    """Borra sólo las entradas de la app y, si la carpeta quedó vacía, la carpeta."""
+    carpeta = Path(carpeta)
+    if not es_carpeta_de_la_app(carpeta):
+        return []
+    borrado = []
+    entradas = [carpeta / nombre for nombre in PROPIOS]
+    for patron in TEMPORALES:
+        entradas.extend(carpeta.glob(patron))
+    for entrada in entradas:
+        if entrada.is_symlink() or entrada.is_file():
+            entrada.unlink(missing_ok=True)
+        elif entrada.is_dir():
+            shutil.rmtree(entrada, ignore_errors=True)
+        else:
+            continue
+        borrado.append(str(entrada))
+    try:
+        carpeta.rmdir()  # sólo funciona si quedó vacía
+        borrado.append(str(carpeta))
+    except OSError:
+        pass
+    return borrado
 
 
 def es_de_la_app(objetivo: str, servicio: str) -> bool:
@@ -67,11 +98,8 @@ def borrar_credencial_de_windows(objetivo: str) -> None:
 def borrar_configuracion(carpeta: Path, servicio: str,
                          listar: Callable[[], Iterable[str]] = credenciales_de_windows,
                          borrar: Callable[[str], None] = borrar_credencial_de_windows) -> list[str]:
-    """Borra la carpeta de datos y las credenciales del servicio. Devuelve qué borró."""
-    borrado = []
-    if es_carpeta_de_la_app(carpeta):
-        shutil.rmtree(carpeta, ignore_errors=True)
-        borrado.append(str(carpeta))
+    """Borra los datos de la app y las credenciales del servicio. Devuelve qué borró."""
+    borrado = borrar_carpeta_de_datos(carpeta)
     for objetivo in list(listar()):
         if es_de_la_app(objetivo, servicio):
             borrar(objetivo)

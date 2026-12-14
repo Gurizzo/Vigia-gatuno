@@ -88,8 +88,8 @@ afuera o deja de verse en el patio.
   licencias y, si encuentra Inno Setup 6, el instalador), `VigiaGatuno.iss` (Inno Setup),
   `instalado.txt` (la marca que deja el instalador) y `requirements.txt` (PyInstaller fijado).
 - `vigilancia/desinstalar.py`: `VigiaGatuno.exe --borrar-configuracion` (lo llama el
-  desinstalador sólo si la persona dice que sí): borra la carpeta de datos y las credenciales
-  del servicio de la app. Probado en `tests/test_desinstalar.py`.
+  desinstalador sólo si la persona dice que sí): borra lo que la app dejó en la carpeta de
+  datos (la carpeta, sólo si queda vacía) y las credenciales del servicio de la app. Probado en `tests/test_desinstalar.py`.
 
 ## Decisiones
 - **Ventana en Tkinter**: viene con Python y no abre puertos (una web local sí). La vigilancia
@@ -301,6 +301,11 @@ afuera o deja de verse en el patio.
   borrar los archivos; con `/SILENT` no pregunta ni borra. La app no guarda nada en
   `%LOCALAPPDATA%`. `VIGILANCIA_CREDENCIALES` cambia el servicio del Administrador de
   credenciales para probar sin tocar las claves reales (junto con `VIGILANCIA_DATOS`).
+  Auditoría (13/12/2026): sin `PrivilegesRequiredOverridesAllowed` (instalado o desinstalado
+  como administrador, `--borrar-configuracion` podría tocar la carpeta de otra cuenta). Se
+  borran sólo las entradas de `PROPIOS` (y temporales de `ajustes.yaml`), y la carpeta sólo si
+  queda vacía; si no hay `camaras.yaml` ni `ajustes.yaml`, no se toca nada.
+  `Vigilancia.bat` usa YOLOX-M sólo si su SHA-256 coincide.
 - **Aviso de versión según la variante** (`actualizaciones.variante`): instalada (hay
   `instalado.txt` junto al `.exe`) → `VigiaGatuno-vX-setup.exe`; portable → `-win64.zip`; desde
   el código → la página. El enlace se arma con el prefijo fijo de descargas, la etiqueta
