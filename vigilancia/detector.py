@@ -298,6 +298,16 @@ def elegir_modelo(raiz: Path, datos: dict) -> tuple[Path, str]:
     return modelo, ""  # DetectorGatos frena con el mensaje de cómo bajarlo
 
 
+def datos_para_demo(raiz: Path, datos: dict) -> dict:
+    """La demo corre en tiempo real a 5 imágenes por segundo por cámara: con YOLOX-M (~130 ms
+    por imagen) el procesador no alcanza y se pierden los avisos. Usa el modelo liviano
+    (`modelo_respaldo`, YOLOX-S) si está; las escenas inventadas se ven bien con él."""
+    respaldo = str(datos.get("modelo_respaldo") or MODELO_RESPALDO)
+    if (Path(raiz) / respaldo).exists():
+        return {**datos, "modelo": respaldo}
+    return datos
+
+
 def desde_configuracion(raiz: Path, datos: dict, avisar=print) -> DetectorGatos:
     """El detector según la sección `detector` de config.yaml. Las claves nuevas (mosaico,
     perro_es_gato, colores, modelo_respaldo) son opcionales: un config.yaml viejo se lee igual."""

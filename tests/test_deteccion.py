@@ -245,3 +245,12 @@ def test_config_del_repo_usa_yolox_m_con_mosaico_y_un_cuadro_por_segundo():
     assert detector["modelo_respaldo"] == "modelos/yolox_s.onnx"
     assert (detector["mosaico"], detector["imagenes_por_segundo"]) == (2, 1)
     assert detector["perro_es_gato"] is True
+
+
+def test_la_demo_usa_el_modelo_liviano_si_esta(tmp_path):
+    from vigilancia.detector import datos_para_demo
+    datos = {"modelo": "modelos/yolox_m.onnx", "mosaico": 2}
+    assert datos_para_demo(tmp_path, datos) == datos             # sin YOLOX-S, el configurado
+    (tmp_path / "modelos").mkdir()
+    (tmp_path / "modelos" / "yolox_s.onnx").write_bytes(b"x")
+    assert datos_para_demo(tmp_path, datos)["modelo"] == "modelos/yolox_s.onnx"

@@ -22,8 +22,11 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 from vigilancia.version import VERSION  # noqa: E402 - un solo lugar para la versión
-MODELO = RAIZ / "modelos" / "yolox_s.onnx"
-SHA_MODELO = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
+# El de config.yaml (YOLOX-M) y el liviano (YOLOX-S: demo y respaldo). Ver modelos/LEEME.md.
+MODELOS = {
+    RAIZ / "modelos" / "yolox_m.onnx": "21ff6cfdeb53b013bac2249599e55f00bff3cfdfdab37ed7a4620818c1d15b3f",
+    RAIZ / "modelos" / "yolox_s.onnx": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+}
 PAQUETES = ["opencv-python", "numpy", "PyYAML", "python-dotenv", "requests", "certifi", "tzdata",
             "keyring"]
 NOMBRE_LICENCIA = re.compile(r"(licen[cs]e|copying|notice|authors)", re.I)
@@ -67,7 +70,7 @@ REQUISITOS
 
 LICENCIAS
   Vigía gatuno: MIT (LICENSE.txt).
-  Modelo YOLOX-S (OpenCV Model Zoo, object_detection_yolox_2022nov.onnx): Apache-2.0.
+  Modelos YOLOX-M (Megvii, Release 0.1.1rc0) y YOLOX-S (OpenCV Model Zoo): Apache-2.0.
   OpenCV: Apache-2.0. NumPy: BSD. PyYAML: MIT. requests: Apache-2.0. keyring: MIT.
   python-dotenv: BSD. certifi: MPL-2.0. tzdata: Apache-2.0. Python: PSF.
   Foto del gato "Chelsea" (datos de ejemplo de scikit-image): CC0, de Stefan van der Walt.
@@ -89,10 +92,14 @@ Autor: Gurizzo - https://gurizzo.github.io/Portfolio/
 TERCEROS = """Componentes de terceros incluidos en este ejecutable
 =====================================================
 
-- Modelo YOLOX-S (archivo _internal/modelos/yolox_s.onnx), del OpenCV Model Zoo:
-  https://huggingface.co/opencv/object_detection_yolox
+- Modelo YOLOX-M (archivo _internal/modelos/yolox_m.onnx), de Megvii:
+  https://github.com/Megvii-BaseDetection/YOLOX/releases/tag/0.1.1rc0
+  Licencia Apache-2.0.
+  SHA-256: {sha_m}
+- Modelo YOLOX-S (archivo _internal/modelos/yolox_s.onnx, para la demo y de respaldo), del
+  OpenCV Model Zoo: https://huggingface.co/opencv/object_detection_yolox
   Licencia Apache-2.0 (texto completo en opencv-python/LICENSE.txt de esta carpeta).
-  SHA-256: {sha}
+  SHA-256: {sha_s}
 - Foto "Chelsea" (_internal/vigilancia/recursos/gato_cc0.png), de los datos de ejemplo de
   scikit-image: CC0 1.0 (dominio público), de Stefan van der Walt.
   https://creativecommons.org/publicdomain/zero/1.0/
@@ -136,9 +143,9 @@ def copiar_licencias(destino: Path) -> None:
     python = destino / "python"
     python.mkdir(exist_ok=True)
     shutil.copy(Path(sys.base_prefix) / "LICENSE.txt", python / "LICENSE.txt")
-    sha = hashlib.sha256(MODELO.read_bytes()).hexdigest()
+    sha_m, sha_s = MODELOS.values()
     (destino / "TERCEROS.txt").write_text(
-        TERCEROS.format(sha=sha, python=sys.version.split()[0]), encoding="utf-8")
+        TERCEROS.format(sha_m=sha_m, sha_s=sha_s, python=sys.version.split()[0]), encoding="utf-8")
 
 
 def main() -> None:
@@ -146,8 +153,10 @@ def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1].lstrip("v") != VERSION:
         raise SystemExit(f"La versión de la app es {VERSION} (vigilancia/version.py); "
                          "cambiala ahí, no en el comando.")
-    if hashlib.sha256(MODELO.read_bytes()).hexdigest() != SHA_MODELO:
-        raise SystemExit("El modelo no coincide con el SHA-256 esperado (ver modelos/LEEME.md).")
+    for modelo, sha in MODELOS.items():
+        if not modelo.exists() or hashlib.sha256(modelo.read_bytes()).hexdigest() != sha:
+            raise SystemExit(f"Falta {modelo.name} o no coincide con el SHA-256 esperado "
+                             "(ver modelos/LEEME.md).")
     trabajo, dist = RAIZ / "build", RAIZ / "dist"
     shutil.rmtree(trabajo, ignore_errors=True)
     shutil.rmtree(dist, ignore_errors=True)

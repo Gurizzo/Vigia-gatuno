@@ -381,7 +381,8 @@ class VentanaPrincipal(tk.Tk):
                                   height=5, selectmode="browse")
         for columna, texto, ancho in (("#0", "Nombre", 170), ("ip", "IP", 110),
                                       ("zonas", "Zonas", 60), ("vigilar", "Vigilar", 60),
-                                      ("estado", "Estado", 100), ("gato", "Gato", 190)):
+                                      ("estado", "Estado", 100),
+                                      ("gato", "Gatos (un perro también cuenta)", 220)):
             self.lista.heading(columna, text=texto)
             self.lista.column(columna, width=ancho, anchor="w" if columna in ("#0", "ip") else "center")
         self.lista.pack(fill="both", expand=True)
