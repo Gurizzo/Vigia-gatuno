@@ -165,7 +165,9 @@ afuera o deja de verse en el patio.
 - La versión vive sólo en `vigilancia/version.py`; `armar_release.py` ya no la recibe por argumento
   (si se le pasa una distinta, frena). La 1.2.0 nunca se publicó: `VERSION` pasó a 1.3.0 con el
   detector nuevo (PR de detección, 13/12/2026) y el README dice que el aviso funciona «desde la
-  1.3.0». **El próximo Release es `v1.3.0`** (zip más grande: lleva YOLOX-M, ~101 MB).
+  1.3.0». **Release `v1.3.0` publicado el 14/12/2026** con dos archivos: `-setup.exe` (171,4 MB) y
+  `-win64.zip` (191,8 MB); los dos llevan YOLOX-M y YOLOX-S. Comprobado contra el Release real:
+  desde la 1.1.0 avisa (enlace al setup, al zip o a la página según la variante) y desde la 1.3.0 no.
 - `certifi` está fijado en `requirements.txt` (Dependabot lo actualiza) y figura en los créditos
   (MPL-2.0); `armar_release.py` copia su licencia a la carpeta `licencias`.
 
