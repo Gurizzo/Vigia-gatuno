@@ -30,6 +30,10 @@ ESTRIDES = (8, 16, 32)
 # OpenCV); medido en la cámara real, con RGB el gato sacaba puntajes mucho más bajos.
 BGR, RGB = "bgr", "rgb"
 SOLAPE_MOSAICO = 0.2      # fracción de cada recorte que se repite con el vecino
+# El mosaico sólo parte imágenes grandes: cada recorte tiene que medir al menos esto de largo.
+# Una de 2304 px se parte en 2; una de 1280 (la demo) o el flujo liviano, no: ahí el modelo ya
+# ve bastante grande al gato y partirla sólo corta personas y autos por la mitad.
+LADO_MINIMO_RECORTE = 960
 UMBRAL_ANIMAL = 0.25      # un animal con este puntaje ya anula una «persona» encima suyo
 SOLAPE_PERSONA_ANIMAL = 0.3  # parte de la caja de la persona tapada por el animal
 
@@ -50,13 +54,14 @@ class Deteccion:
 
 def recortes_mosaico(ancho: int, alto: int, piezas: int,
                      solape: float = SOLAPE_MOSAICO) -> list[tuple[int, int, int, int]]:
-    """Recortes (x, y, ancho, alto) en píxeles que cubren la imagen con `piezas` pedazos.
+    """Recortes (x, y, ancho, alto) en píxeles que cubren la imagen con hasta `piezas` pedazos
+    (menos si la imagen es chica, ver LADO_MINIMO_RECORTE).
 
     Se elige la grilla (columnas × filas = piezas) que deja los recortes más cuadrados, porque
     el modelo trabaja con una entrada cuadrada. Cada recorte se superpone `solape` con el
     vecino, así un gato justo en el borde entra entero en alguno.
     """
-    piezas = max(1, int(piezas))
+    piezas = max(1, min(int(piezas), round(max(ancho, alto) / LADO_MINIMO_RECORTE)))
     if piezas == 1:
         return [(0, 0, ancho, alto)]
 
@@ -274,14 +279,36 @@ class DetectorGatos:
                 for i in unir_cajas(cajas, puntajes)]
 
 
-def desde_configuracion(raiz: Path, datos: dict) -> DetectorGatos:
+MODELO_RESPALDO = "modelos/yolox_s.onnx"
+
+
+def elegir_modelo(raiz: Path, datos: dict) -> tuple[Path, str]:
+    """(ruta del modelo, aviso). Si falta el modelo configurado y está el de respaldo
+    (`modelo_respaldo`, YOLOX-S), se usa ése con un aviso: la app sigue andando, viendo peor
+    a los gatos, hasta que se baje el otro (ver modelos/LEEME.md)."""
+    raiz = Path(raiz)
+    modelo = raiz / datos["modelo"]
+    if modelo.exists():
+        return modelo, ""
+    respaldo = raiz / str(datos.get("modelo_respaldo") or MODELO_RESPALDO)
+    if respaldo.exists():
+        return respaldo, (f"AVISO: no está {datos['modelo']}; uso {respaldo.relative_to(raiz).as_posix()}, "
+                          "que reconoce bastante peor a los gatos vistos desde arriba. "
+                          "Para bajarlo, ver modelos/LEEME.md.")
+    return modelo, ""  # DetectorGatos frena con el mensaje de cómo bajarlo
+
+
+def desde_configuracion(raiz: Path, datos: dict, avisar=print) -> DetectorGatos:
     """El detector según la sección `detector` de config.yaml. Las claves nuevas (mosaico,
-    perro_es_gato, colores) son opcionales: un config.yaml viejo se lee igual."""
+    perro_es_gato, colores, modelo_respaldo) son opcionales: un config.yaml viejo se lee igual."""
     try:
         mosaico = int(datos.get("mosaico", 1) or 1)
     except (TypeError, ValueError):
         mosaico = 1
-    return DetectorGatos(Path(raiz) / datos["modelo"], float(datos.get("confianza_minima", 0.35)),
+    modelo, aviso = elegir_modelo(raiz, datos)
+    if aviso:
+        avisar(aviso)
+    return DetectorGatos(modelo, float(datos.get("confianza_minima", 0.35)),
                          mosaico=min(8, max(1, mosaico)),
                          perro_es_gato=datos.get("perro_es_gato", True) is not False,
                          colores=datos.get("colores", BGR))

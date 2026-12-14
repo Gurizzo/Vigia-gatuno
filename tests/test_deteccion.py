@@ -36,10 +36,17 @@ def test_dos_piezas_en_imagen_apaisada_son_dos_columnas_superpuestas():
     assert 1100 < w1 < 1400             # casi cuadrados (el modelo es cuadrado)
 
 
+def test_una_imagen_chica_no_se_parte():
+    # la demo (1280×720) y el flujo liviano de la cámara: partirlas corta personas y autos
+    assert recortes_mosaico(1280, 720, 2) == [(0, 0, 1280, 720)]
+    assert recortes_mosaico(800, 448, 4) == [(0, 0, 800, 448)]
+    assert len(recortes_mosaico(3840, 2160, 6)) == 4   # 4K: hasta 4 (recortes de 960 o más)
+
+
 @pytest.mark.parametrize("piezas", [3, 4, 6])
 def test_el_mosaico_cubre_toda_la_imagen_con_recortes_casi_cuadrados(piezas):
-    recortes = recortes_mosaico(2304, 1296, piezas)
-    assert len(recortes) == piezas and cubre(recortes, 2304, 1296)
+    recortes = recortes_mosaico(6000, 3400, piezas)
+    assert len(recortes) == piezas and cubre(recortes, 6000, 3400)
     for _, _, w, h in recortes:
         assert 0.5 < w / h < 2
 
@@ -208,3 +215,33 @@ def test_movimiento_minimo_se_lee_de_ajustes_y_falta_en_los_viejos():
     assert ParametrosPersonas.desde_dict({"activo": True}).movimiento_minimo == 0.5
     assert ParametrosPersonas.desde_dict({"movimiento_minimo": 0}).movimiento_minimo == 0
     assert ParametrosPersonas.desde_dict({"movimiento_minimo": 9}).movimiento_minimo == 3
+
+
+# --- modelo configurado y de respaldo ---------------------------------------------------------
+def test_si_falta_el_modelo_configurado_usa_el_de_respaldo_con_aviso(tmp_path):
+    from vigilancia.detector import elegir_modelo
+    (tmp_path / "modelos").mkdir()
+    (tmp_path / "modelos" / "yolox_s.onnx").write_bytes(b"x")
+    datos = {"modelo": "modelos/yolox_m.onnx", "modelo_respaldo": "modelos/yolox_s.onnx"}
+    ruta, aviso = elegir_modelo(tmp_path, datos)
+    assert ruta == tmp_path / "modelos" / "yolox_s.onnx"
+    assert "modelos/yolox_m.onnx" in aviso and "LEEME" in aviso
+    # sin la clave (config.yaml viejo) el respaldo es YOLOX-S igual
+    assert elegir_modelo(tmp_path, {"modelo": "modelos/yolox_m.onnx"})[0] == ruta
+    # con el modelo configurado bajado, ése y sin aviso
+    (tmp_path / "modelos" / "yolox_m.onnx").write_bytes(b"x")
+    assert elegir_modelo(tmp_path, datos) == (tmp_path / "modelos" / "yolox_m.onnx", "")
+
+
+def test_sin_ningun_modelo_frena_explicando_como_bajarlo(tmp_path):
+    with pytest.raises(SystemExit, match="LEEME"):
+        desde_configuracion(tmp_path, {"modelo": "modelos/yolox_m.onnx"}, avisar=lambda _: None)
+
+
+def test_config_del_repo_usa_yolox_m_con_mosaico_y_un_cuadro_por_segundo():
+    from vigilancia.configuracion import cargar_configuracion
+    detector = cargar_configuracion().detector
+    assert detector["modelo"] == "modelos/yolox_m.onnx"
+    assert detector["modelo_respaldo"] == "modelos/yolox_s.onnx"
+    assert (detector["mosaico"], detector["imagenes_por_segundo"]) == (2, 1)
+    assert detector["perro_es_gato"] is True
