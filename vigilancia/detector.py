@@ -1,4 +1,7 @@
-"""Detector de gatos con YOLOX (modelo ONNX del OpenCV Model Zoo, licencia Apache-2.0).
+"""Detector de gatos con YOLOX (Apache-2.0): YOLOX-M de Megvii y, de respaldo, YOLOX-S.
+
+Ambos son modelos ONNX (ver `modelos/LEEME.md`): YOLOX-M sale de los Releases de
+Megvii-BaseDetection/YOLOX y YOLOX-S, del OpenCV Model Zoo.
 
 Corre local, en el procesador, con el módulo DNN de OpenCV. Clase COCO 15 = "cat".
 

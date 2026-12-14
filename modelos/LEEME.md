@@ -2,7 +2,8 @@
 
 Los modelos no se suben al repo por su tamaño. Los dos son de
 [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) (Megvii), licencia **Apache-2.0**, en
-formato ONNX. `Vigilancia.bat` los baja solo la primera vez; a mano:
+formato ONNX. `Vigilancia.bat` los baja solo la primera vez (YOLOX-M sólo se usa si su SHA-256 coincide;
+si no, lo descarta y queda el de respaldo); a mano:
 
 ## YOLOX-M (el que se usa, ~101 MB)
 
