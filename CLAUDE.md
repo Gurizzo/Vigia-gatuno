@@ -10,7 +10,8 @@ afuera o deja de verse en el patio.
 ## Comandos
 - Ventana (lo normal para el usuario): doble clic en `Vigilancia.bat` o `.venv\Scripts\python -m vigilancia.interfaz`
 - Entorno: `python -m venv .venv` y `.venv\Scripts\python -m pip install -r requirements.txt`
-- Modelo: ver `modelos/LEEME.md` (YOLOX-S ONNX, no va al repo).
+- Modelos: ver `modelos/LEEME.md` (YOLOX-M de Megvii, el que se usa, y YOLOX-S de respaldo y para
+  las pruebas/CI; ONNX, no van al repo).
 - Pruebas: `.venv\Scripts\python -m pytest`
 - Dibujar zonas: `.venv\Scripts\python -m vigilancia.zonas --camara ID`
 - Captura con detecciones: `.venv\Scripts\python -m vigilancia --camara ID --captura`
@@ -34,7 +35,11 @@ afuera o deja de verse en el patio.
 ## Estructura
 - `vigilancia/geometria.py`: punto en polígono, lado de la línea, cruce de segmentos (puro).
 - `vigilancia/seguimiento.py`: `MonitorGato`, la lógica de cruce, ausencia y regreso (pura, probada en `tests/`).
-- `vigilancia/detector.py`: YOLOX por OpenCV DNN, clase COCO 15 (`cat`).
+- `vigilancia/detector.py`: YOLOX por OpenCV DNN, clase COCO 15 (`cat`). `detectar_escena` (lo usa
+  el motor): mosaico (`recortes_mosaico`, `unir_cajas`), perro como gato y filtro de personas
+  (`descartar_personas_sobre_animales`). `detectar_clases` (riel): una sola pasada.
+  `desde_configuracion`/`elegir_modelo`: modelo de `config.yaml` o el de respaldo con aviso.
+  Probado sin modelo (red inventada) en `tests/test_deteccion.py`.
 - `vigilancia/camara.py`: lectura RTSP en un hilo, con reconexión y espera creciente (`siguiente_espera`), topes de apertura/lectura y 2 hilos de decodificación.
 - `vigilancia/motor.py`: `MotorVarias`, varias cámaras con un solo detector por turnos, caídas (aviso único tras `minutos_camara_caida`, `descontar_pausa` en el seguimiento) y estado por cámara. Sin OpenCV ni Telegram: probado con simulaciones en `tests/test_motor.py`.
 - `vigilancia/personas.py`: modo casa sola. `VigiaPersonas` (por cámara: imágenes seguidas, confianza
@@ -153,8 +158,9 @@ afuera o deja de verse en el patio.
   validada, nunca con el `html_url`. Las etiquetas de Release tienen que ser `vX.Y.Z`; borradores,
   previas y otras etiquetas se ignoran. Estado en `%APPDATA%\Vigilancia\actualizaciones.json`.
 - La versión vive sólo en `vigilancia/version.py`; `armar_release.py` ya no la recibe por argumento
-  (si se le pasa una distinta, frena). El README ya dice que el aviso funciona «desde la 1.2.0»:
-  **el PR del próximo Release tiene que subir `VERSION` a 1.2.0** (y la etiqueta, `v1.2.0`).
+  (si se le pasa una distinta, frena). La 1.2.0 nunca se publicó: `VERSION` pasó a 1.3.0 con el
+  detector nuevo (PR de detección, 13/12/2026) y el README dice que el aviso funciona «desde la
+  1.3.0». **El próximo Release es `v1.3.0`** (zip más grande: lleva YOLOX-M, ~101 MB).
 - `certifi` está fijado en `requirements.txt` (Dependabot lo actualiza) y figura en los créditos
   (MPL-2.0); `armar_release.py` copia su licencia a la carpeta `licencias`.
 
@@ -258,7 +264,32 @@ afuera o deja de verse en el patio.
   falta, se achica al área de trabajo de su monitor; se recorta el registro y el pie con «Acerca
   de» queda a la vista. Si se suman más recuadros, pasar los avisos a pestañas.
 
+- **Detección desde arriba** (13/12/2026, v1.3.0): con la cámara real YOLOX-S a 640 px no veía a
+  los gatos («gato: sin ver» con 3 gatos en el patio) y daba «persona» en gatos y en un contador
+  de agua. Medido con fotos de la cámara llevadas a 2304×1296 (4 de día con 3 gatos, 8 de noche
+  con 1; no están en el repo, quedan en una carpeta privada del usuario): antes 0/12 y 0/8;
+  **YOLOX-M + `mosaico: 2` + BGR + perro como gato: 12/12 y 6/8**, 282 ms por imagen con 16
+  hilos (5 veces el procesador de antes). YOLOX-S con los arreglos: 4/12 y 0/8; YOLOX-L: 12/12 y
+  3/8 con el doble de tiempo. El usuario eligió YOLOX-M a **1 imagen por segundo**. Hallazgos:
+  - **Colores**: YOLOX espera **BGR**; la app le pasaba RGB (el Model Zoo convierte, pero el
+    modelo se entrenó con imágenes de `cv2.imread`). Con BGR los puntajes suben mucho.
+  - **Mosaico** sólo si la imagen es grande (`LADO_MINIMO_RECORTE` 960): en la demo (1280 px)
+    partirla cortaba a la persona y al auto por la mitad y fallaban las pruebas.
+  - **Perro = gato** (`perro_es_gato`): el usuario aclaró que en el patio hay perros y que no le
+    importa que cuenten como gato; lo que importa es que nunca salgan como persona.
+  - **Persona**: sólo si «persona» le gana a gato y perro en esa ancla y no está tapada más de
+    30 % por un animal (puntaje ≥ 0,25). Además, en `VigiaPersonas`, tiene que **haberse
+    movido** `movimiento_minimo` (0,5) altos de su recuadro: el contador nunca se mueve. Las
+    pruebas viejas de personas quietas usan `movimiento_minimo=0`.
+  - «gato: sin ver (armado)» se refería al patio entero (no al riel): quería decir que esa
+    imagen no tenía gatos y que el aviso de ausencia estaba armado. Ahora `estado.texto_gatos`:
+    «3 gatos a la vista», «ningún gato a la vista (avisa si sigue así)».
+  - Si falta `yolox_m.onnx` se usa `modelo_respaldo` (YOLOX-S) con un aviso en el registro: así
+    sigue andando el CI (baja sólo YOLOX-S) y una carpeta vieja sin el modelo nuevo.
+
 ## Pendientes
+- Detección: medir con una persona real caminando por el patio (que el filtro de movimiento y el
+  de clase no la tapen) y con autos en la llegada cortados entre los dos recortes del mosaico.
 - Modo casa sola: medir de día y de noche con una persona real en el patio.
 - `alertas.dias_evidencias` (0 = no borrar) borra las fotos de evidencia viejas al arrancar y cada
   hora (`borrar_evidencias_viejas`); el README recomienda 30 días, el cartel y la Ley 18.331.

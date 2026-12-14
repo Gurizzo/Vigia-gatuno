@@ -73,3 +73,19 @@ def leer_estado(archivo: Path) -> EstadoMotor | None:
         return EstadoMotor(**datos)
     except (OSError, ValueError, TypeError):
         return None
+
+
+def texto_gatos(cantidad: int, lado: str | None = "", armado: bool = False) -> str:
+    """Lo que se muestra del gato: cuántos ve ahora en la imagen y si alguno está afuera.
+
+    Antes decía «gato: sin ver (armado)», que se leía como «no hay gatos» aunque sólo quería
+    decir que en esa imagen el detector no encontró ninguno y que el aviso de ausencia estaba
+    activo (avisa si siguen sin verse el tiempo configurado).
+    """
+    if cantidad <= 0:
+        texto = "ningún gato a la vista"
+        return texto + (" (avisa si sigue así)" if armado else "")
+    texto = "1 gato a la vista" if cantidad == 1 else f"{cantidad} gatos a la vista"
+    if lado == "afuera":
+        texto += " - uno AFUERA del portón"
+    return texto

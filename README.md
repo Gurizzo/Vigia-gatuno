@@ -11,6 +11,8 @@ cuando hace un rato que no se lo ve.
 - **Todas las cámaras a la vez** en un solo proceso, con un solo detector compartido. Cada cámara
   tiene sus zonas y su estado; si una se cae, las demás siguen y te avisa si queda caída.
 - Detección **local**, sin nube: YOLOX con OpenCV, en el procesador (no necesita placa de video).
+  Desde la 1.3.0 usa YOLOX-M y parte la imagen en dos, así reconoce a los gatos vistos desde
+  arriba (ver [Detección de gatos y personas](#detección-de-gatos-y-personas)).
 - Aviso gratis por **Telegram** con la **foto del momento** (recuadro del gato, patio y línea del
   portón dibujados) y una leyenda con la alerta, **qué cámara fue**, la fecha y la hora. Si la foto no
   sale, llega igual el aviso de texto. También notificación de Windows.
@@ -21,7 +23,7 @@ cuando hace un rato que no se lo ve.
   horario y en las cámaras que elijas. Ver [Modo casa sola](#modo-casa-sola-aviso-si-entra-una-persona).
 - Gato, personas y vehículos salen de **una sola pasada del detector** por imagen: prender los
   avisos opcionales no duplica el trabajo del procesador.
-- **Avisa cuando hay una versión nueva** (desde la 1.2.0, la siguiente a la 1.1.0): al abrir la
+- **Avisa cuando hay una versión nueva** (desde la 1.3.0, la siguiente a la 1.1.0; la 1.2.0 no se publicó): al abrir la
   ventana, como mucho una vez por día, muestra arriba «Hay una versión nueva» con **Descargar**
   (abre la página del Release) y **Ahora no** (no vuelve a avisar de esa versión). Nunca descarga
   ni instala nada sola. Ver [Privacidad](#privacidad).
@@ -68,8 +70,10 @@ un solo detector repartido por turnos. No usa ninguna cámara ni manda nada a Te
 ## Cómo funciona
 
 1. Lee el video de cada cámara por RTSP, cada una en su hilo.
-2. Un **solo detector** analiza unas 3 imágenes por segundo **de cada cámara**, por turnos, y busca
-   gatos (clase `cat` de COCO). Si el procesador no da abasto, todas bajan el ritmo por igual.
+2. Un **solo detector** analiza 1 imagen por segundo **de cada cámara** (`imagenes_por_segundo`),
+   por turnos, y busca gatos (clase `cat` de COCO; también `dog`, porque visto desde arriba el
+   modelo muchas veces confunde al gato con un perro). **Un perro también cuenta como gato.** Si
+   el procesador no da abasto, todas bajan el ritmo por igual.
 3. Sigue el punto donde apoya el gato (el centro de abajo de su recuadro) contra dos zonas que
    dibujás una vez por cámara: el **patio** (un polígono) y la **línea del portón**.
 4. Avisa si:
@@ -135,7 +139,8 @@ el paso 2. Desde el código fuente hace falta Windows con
 [Python 3.11](https://www.python.org/downloads/) o más nuevo.
 
 1. Doble clic en **`Vigilancia.bat`**. La primera vez prepara todo (instala las librerías y baja
-   el modelo de ~35 MB); después abre la ventana directo.
+   los modelos: YOLOX-M de ~101 MB y YOLOX-S de ~35 MB, ver `modelos/LEEME.md`); después abre la
+   ventana directo.
 2. **Buscar cámaras…** encuentra solas las cámaras de la red (ver abajo). Elegí una, tocá
    **Agregar seleccionada…**, cargá usuario y contraseña y, si tiene ONVIF, **Detectar ruta
    (ONVIF)** completa la ruta del video. **Probar conexión** muestra una imagen si conecta.
@@ -147,7 +152,9 @@ el paso 2. Desde el código fuente hace falta Windows con
 4. Cargar el **bot de Telegram** (token y chat ID) y tocar **Probar aviso**.
 5. **▶ Vigilar** vigila **todas las cámaras marcadas** a la vez, en un solo proceso (sin ventana:
    avisa aunque no la mires). La lista muestra el estado de cada cámara (Vigilando, Sin imagen,
-   Detenida) y dónde está el gato (adentro, afuera, sin ver). Si cambiás qué cámaras se vigilan,
+   Detenida) y cuántos gatos ve en esa imagen («3 gatos a la vista», «1 gato a la vista - uno
+   AFUERA del portón», o «ningún gato a la vista (avisa si sigue así)» cuando el aviso de
+   ausencia está activo). Si cambiás qué cámaras se vigilan,
    la vigilancia se reinicia sola. **Abrir evidencias** muestra las fotos de cada aviso.
 6. **Ver en vivo** abre la imagen de la cámara elegida y **Ver todas**, un mosaico con todas.
    Ver la sección siguiente.
@@ -169,7 +176,7 @@ posición.
 | `H` | Mostrar la ayuda |
 | `Esc` | Sale de pantalla completa; si no está en pantalla completa, cierra |
 
-- Arriba de cada cámara se ve el estado del gato (adentro, afuera, armado) y los **fps** del
+- Arriba de cada cámara se ve cuántos gatos ve el motor (y si alguno está afuera) y los **fps** del
   video; si la cámara no se está vigilando dice "sin vigilar (solo video)" y si la vigilancia
   no recibe su imagen, "sin imagen (reconectando)". El aviso aparece en rojo en la cámara donde
   pasó.
@@ -183,7 +190,8 @@ posición.
 
 ### Rendimiento
 
-Medido el 11/12/2026 en la PC de desarrollo (procesador de 16 hilos, sin placa de video) con el
+Medido el 11/12/2026, con YOLOX-S y 3 imágenes por segundo (lo que se usaba hasta la 1.1.0; con
+YOLOX-M ver [Detección de gatos y personas](#detección-de-gatos-y-personas)), en la PC de desarrollo (procesador de 16 hilos, sin placa de video) con el
 flujo principal de una XiongMai XM533 (2304×1296, ~12 cuadros/s) y 3 imágenes analizadas por
 segundo de cada cámara. La cámara acepta sólo 2 conexiones al flujo principal, así que con 4
 cámaras las otras 2 son un video H.264 inventado de la misma resolución y ritmo.
@@ -205,6 +213,48 @@ cámaras las otras 2 son un video H.264 inventado de la misma resolución y ritm
   una cámara, 8 con dos, 16 con cuatro.
 - **RAM:** OpenCV abre cada flujo con un hilo de decodificación por núcleo y gasta ~405 MB por
   cámara; se fija en 2 hilos (~75 MB, mismo ritmo). El modelo se carga una sola vez.
+
+### Detección de gatos y personas
+
+Con la cámara arriba del patio el gato se ve desde arriba y chico: YOLOX-S con la imagen de
+2304×1296 reducida a 640 px no lo reconocía (decía «sin ver» con los gatos en el patio) y a
+veces lo tomaba por una persona, igual que a un contador de agua junto al muro. Desde la 1.3.0:
+
+- **Colores en el orden correcto (BGR)**: YOLOX se entrenó con imágenes BGR y la app le pasaba
+  RGB; el gato sacaba puntajes mucho más bajos.
+- **Mosaico** (`mosaico: 2`): la imagen se parte en dos mitades superpuestas y el modelo mira
+  cada una a 640 px; las cajas repetidas se unen. Las imágenes chicas (la demo, 1280 px) no se
+  parten.
+- **YOLOX-M** (`modelo: modelos/yolox_m.onnx`), más grande que YOLOX-S.
+- **Perro cuenta como gato** (`perro_es_gato: true`).
+- **Personas**: una caja es persona sólo si «persona» le gana a gato y a perro, y no está encima
+  de un gato o perro detectado. Un perro o un gato nunca cuenta como persona.
+- **Lo que no se mueve no es una persona** (modo casa sola, `movimiento_minimo` en
+  `ajustes.yaml`, 0,5 por defecto): para avisar, la «persona» tiene que haberse movido medio alto
+  de su recuadro desde que apareció. Un contador, una maceta o una estatua nunca se mueven; alguien
+  que entra al patio sí (y si después se queda quieto, igual avisa). 0 = no se exige.
+
+Medido el 13/12/2026 en la PC de desarrollo (16 hilos) con fotos de la cámara real, llevadas a
+2304×1296: 4 de día con 3 gatos cada una y 8 de noche con un gato acostado. Las fotos no están en
+el repo (ver [Privacidad](#privacidad)).
+
+| Detector | Gatos de día | Gatos de noche | Personas falsas (confianza ≥ 0,1) | Tiempo por imagen |
+|---|---|---|---|---|
+| Hasta la 1.1.0 (YOLOX-S, RGB, imagen entera) | 0 de 12 | 0 de 8 | 6 (3 en el contador, 2 en gatos) | 61 ms |
+| YOLOX-S con los arreglos, sin mosaico | 2 de 12 | 0 de 8 | 0 | 58 ms |
+| YOLOX-S con los arreglos y `mosaico: 2` | 4 de 12 | 0 de 8 | 0 | 120 ms |
+| **YOLOX-M con `mosaico: 2` (por defecto)** | **12 de 12** | **6 de 8** | **0** | **282 ms** |
+
+YOLOX-M con el mosaico gasta unas 5 veces más procesador por imagen que antes; por eso
+`imagenes_por_segundo` bajó de 3 a 1. Con una cámara a 1 imagen por segundo el motor elige 4
+hilos (565 ms por imagen) y gasta unos 2 núcleos, más o menos lo mismo que antes a 3 por segundo;
+a 2 imágenes por segundo necesita 16 hilos y unos 7 núcleos. Cada cámara más suma lo mismo. Un cruce
+muy rápido del portón se puede perder (hacen falta 2 imágenes de cada lado); el aviso de «no se
+ve al gato» deja de fallar. Si falta `yolox_m.onnx`, la app usa YOLOX-S (`modelo_respaldo`) y lo
+avisa en el registro.
+
+**Volver a YOLOX-S** (menos procesador, ve bastante peor a los gatos desde arriba): en
+`config.yaml`, `modelo: modelos/yolox_s.onnx`, `mosaico: 1` e `imagenes_por_segundo: 3`.
 
 ### Búsqueda automática de cámaras
 
@@ -259,7 +309,10 @@ la persona recuadrada y el texto `🚨 Persona en el patio (cámara X) dd/mm/aaa
   Cuenta dónde están los pies: alguien en la vereda, del otro lado de la reja, no avisa.
 - **Contra falsos avisos**: la persona tiene que verse en varias imágenes seguidas (3 por
   defecto, ~1 s) con una confianza mínima (50 %), y entre dos avisos de la misma cámara pasan
-  unos minutos (10). Las tres cosas se ajustan en la ventana.
+  unos minutos (10). Las tres cosas se ajustan en la ventana. Además tiene que **haberse movido**
+  (`movimiento_minimo`, ver [Detección de gatos y personas](#detección-de-gatos-y-personas)): algo
+  fijo que el modelo confunde con una persona no avisa nunca. Un gato o un perro no cuentan como
+  persona.
 - **Sin costo extra de procesador**: el mismo detector da gatos y personas en una sola pasada
   (medido el 13/12/2026 con una imagen de 2304×1296 y 4 hilos: 111-113 ms con o sin personas,
   la diferencia es ruido de la medición).
@@ -404,8 +457,10 @@ error no pasa nada. En `%APPDATA%\Vigilancia\actualizaciones.json` queda sólo l
 La app las muestra en **Ayuda → Acerca de** (o el enlace «Acerca de» abajo a la derecha), y el
 `.zip` del Release trae los textos completos en la carpeta `licencias`.
 
-- Modelo [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) (YOLOX-S) del
-  [OpenCV Model Zoo](https://github.com/opencv/opencv_zoo), de Megvii y OpenCV: Apache-2.0.
+- Modelo [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX), de Megvii: YOLOX-M de los
+  [Releases de Megvii](https://github.com/Megvii-BaseDetection/YOLOX/releases/tag/0.1.1rc0) y
+  YOLOX-S del [OpenCV Model Zoo](https://github.com/opencv/opencv_zoo) (Megvii y OpenCV):
+  Apache-2.0.
 - [OpenCV](https://opencv.org/): Apache-2.0.
 - [NumPy](https://numpy.org/): BSD-3-Clause.
 - [PyYAML](https://github.com/yaml/pyyaml): MIT.

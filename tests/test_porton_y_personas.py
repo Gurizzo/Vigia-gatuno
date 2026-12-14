@@ -226,7 +226,7 @@ def test_sin_alarma_la_camara_de_llegada_no_pide_personas(tmp_path):
 
 def test_aviso_de_llegada_y_de_persona_a_la_vez(tmp_path):
     motor, reloj, avisos, lectores, escena = armar_con_personas(
-        ParametrosPersonas(activo=True, cuadros_seguidos=2))
+        ParametrosPersonas(activo=True, cuadros_seguidos=2, movimiento_minimo=0))
     correr(motor, reloj, lectores, 5)                         # riel vacío, sin autos
     escena.persona = True
     correr(motor, reloj, lectores, 15, gato=0.5, auto=llega)
@@ -240,7 +240,7 @@ def test_aviso_de_llegada_y_de_persona_a_la_vez(tmp_path):
 
 def test_alarma_apagada_en_la_camara_de_llegada_sigue_avisando_la_llegada(tmp_path):
     motor, reloj, avisos, lectores, escena = armar_con_personas(
-        ParametrosPersonas(activo=True, camaras_sin_alarma=["patio"]))
+        ParametrosPersonas(activo=True, camaras_sin_alarma=["patio"], movimiento_minimo=0))
     correr(motor, reloj, lectores, 5)
     escena.persona = True
     correr(motor, reloj, lectores, 15, gato=0.5, auto=llega)

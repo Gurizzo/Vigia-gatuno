@@ -8,6 +8,8 @@ RAIZ = Path(SPECPATH).parent
 
 datos = [
     (str(RAIZ / "config.yaml"), "."),
+    (str(RAIZ / "modelos" / "yolox_m.onnx"), "modelos"),
+    # YOLOX-S: lo usa la demo (tiempo real) y es el respaldo (ver modelos/LEEME.md).
     (str(RAIZ / "modelos" / "yolox_s.onnx"), "modelos"),
     (str(RAIZ / "vigilancia" / "recursos" / "gato_cc0.png"), "vigilancia/recursos"),
     (str(RAIZ / "vigilancia" / "recursos" / "gato_autor.png"), "vigilancia/recursos"),

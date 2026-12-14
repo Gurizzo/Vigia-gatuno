@@ -209,10 +209,13 @@ class MotorVarias:
                 getattr(self.detector, "confianza_minima", 0.35)))
         if alarma:
             minimos[CLASE_PERSONA] = self.casa_sola.confianza_minima
-        if not minimos or not hasattr(self.detector, "detectar_clases"):
+        # El detector real tiene detectar_escena (mosaico, perro como gato y filtro de personas);
+        # los simulados de las pruebas, sólo detectar/detectar_clases.
+        escena = getattr(self.detector, "detectar_escena", None)
+        if escena is None and (not minimos or not hasattr(self.detector, "detectar_clases")):
             return self.detector.detectar(imagen), [], ([] if es_llegada else None)
         minimos.setdefault(CLASE_GATO, getattr(self.detector, "confianza_minima", 0.35))
-        clases = self.detector.detectar_clases(imagen, minimos)
+        clases = (escena or self.detector.detectar_clases)(imagen, minimos)
         vehiculos = None
         if es_llegada:
             alto, ancho = imagen.shape[:2]

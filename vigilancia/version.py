@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 NOMBRE_APP = "Vigía gatuno"
-VERSION = "1.1.0"
+VERSION = "1.3.0"
 AUTOR = "Gurizzo"
 URL_PORTFOLIO = "https://gurizzo.github.io/Portfolio/"
 URL_REPO = "https://github.com/Gurizzo/Vigia-gatuno"
@@ -27,8 +27,9 @@ class Credito:
 # Tiene que coincidir con «Licencias de terceros» del README (lo revisa tests/test_acerca.py)
 # y con lo que armar_release.py copia a la carpeta «licencias» del .zip.
 CREDITOS: tuple[Credito, ...] = (
-    Credito("YOLOX", "modelo que reconoce gatos y personas (YOLOX-S del OpenCV Model Zoo)",
-            "Megvii y OpenCV", "Apache-2.0", "https://github.com/opencv/opencv_zoo"),
+    Credito("YOLOX", "modelo que reconoce gatos y personas (YOLOX-M de Megvii; YOLOX-S del "
+            "OpenCV Model Zoo de respaldo)", "Megvii y OpenCV", "Apache-2.0",
+            "https://github.com/Megvii-BaseDetection/YOLOX"),
     Credito("OpenCV", "lectura de las cámaras, imágenes y detector", "OpenCV team",
             "Apache-2.0", "https://opencv.org/"),
     Credito("NumPy", "cálculo con imágenes", "NumPy Developers", "BSD-3-Clause",

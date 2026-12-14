@@ -24,9 +24,9 @@ import cv2
 import numpy as np
 
 from .configuracion import RAIZ, cargar_configuracion
-from .detector import DetectorGatos
+from .detector import DetectorGatos, datos_para_demo, desde_configuracion
 from .dibujo import ROJO, dibujar_detecciones, dibujar_texto, dibujar_zonas, escala, sin_tildes
-from .estado import EstadoMotor, normalizar
+from .estado import EstadoMotor, normalizar, texto_gatos
 from .motor import CamaraVigilada, MotorVarias
 from .seguimiento import ParametrosSeguimiento, MonitorGato, Zonas
 from .visor import CuadroSuelto, Fuente, Visor, esperar
@@ -167,8 +167,7 @@ def dibujar_alerta(imagen: np.ndarray, texto: str) -> None:
 
 def cargar_detector() -> tuple[DetectorGatos, ParametrosSeguimiento]:
     configuracion = cargar_configuracion()
-    detector = DetectorGatos(RAIZ / configuracion.detector["modelo"],
-                             configuracion.detector["confianza_minima"])
+    detector = desde_configuracion(RAIZ, datos_para_demo(RAIZ, configuracion.detector))
     return detector, configuracion.parametros_seguimiento()
 
 
@@ -240,8 +239,7 @@ def correr_demo_varias(cantidad: int = 2, mostrar: bool = True, reloj=time.time,
 def correr_demo(grabar: str | None = None, mostrar: bool = True) -> list[str]:
     """Corre la demo. Devuelve los tipos de evento que se dispararon."""
     configuracion = cargar_configuracion()
-    detector = DetectorGatos(RAIZ / configuracion.detector["modelo"],
-                             configuracion.detector["confianza_minima"])
+    detector = desde_configuracion(RAIZ, datos_para_demo(RAIZ, configuracion.detector))
     parametros = configuracion.parametros_seguimiento()
     monitor = MonitorGato(ZONAS_DEMO, ParametrosSeguimiento(
         segundos_ausencia=parametros.segundos_ausencia, confirmaciones=parametros.confirmaciones,
@@ -278,7 +276,7 @@ def correr_demo(grabar: str | None = None, mostrar: bool = True) -> list[str]:
             vista = cuadro.copy()
             dibujar_zonas(vista, ZONAS_DEMO)
             dibujar_detecciones(vista, detecciones)
-            dibujar_texto(vista, f"gato: {monitor.lado or 'sin ver'}")
+            dibujar_texto(vista, sin_tildes(texto_gatos(len(detecciones), monitor.lado)))
             if segundo <= alerta_hasta:
                 dibujar_alerta(vista, sin_tildes(alerta))
             if escritor:

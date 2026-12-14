@@ -3,6 +3,8 @@
 Puro (sin OpenCV ni Telegram): recibe las detecciones de la clase persona de cada imagen y
 decide cuándo avisar. Para evitar falsos avisos, la persona tiene que verse en varios cuadros
 seguidos con una confianza mínima, y entre dos avisos de la misma cámara pasan unos minutos.
+Además tiene que haberse movido: algo fijo que el modelo confunde con una persona (un contador
+de agua junto al muro, una maceta) nunca se mueve, y alguien que entra al patio sí.
 Se prueba en tests/test_personas.py.
 
 También interpreta el comando de Telegram /casasola on|off, que sólo se acepta desde el chat
@@ -82,6 +84,9 @@ class ParametrosPersonas:
     modo: str = CONTINUO
     desde: str = DESDE_POR_DEFECTO
     hasta: str = HASTA_POR_DEFECTO
+    # Cuánto se tiene que mover (en altos de su recuadro) para contar como persona. 0 = no se
+    # exige. Los ajustes viejos no lo tienen: vale el de por defecto.
+    movimiento_minimo: float = 0.5
 
     @classmethod
     def desde_dict(cls, datos: dict | None) -> "ParametrosPersonas":
@@ -101,7 +106,9 @@ class ParametrosPersonas:
                 camaras_sin_alarma=_lista_de_ids(datos.get("camaras_sin_alarma")),
                 modo=HORARIO if datos.get("modo") == HORARIO else CONTINUO,
                 desde=hora_valida(datos.get("desde")) or base.desde,
-                hasta=hora_valida(datos.get("hasta")) or base.hasta)
+                hasta=hora_valida(datos.get("hasta")) or base.hasta,
+                movimiento_minimo=min(3.0, max(0.0, float(datos.get(
+                    "movimiento_minimo", base.movimiento_minimo)))))
         except (TypeError, ValueError):
             return base
 
@@ -148,6 +155,23 @@ def en_zona(punto: Punto, zona: list[Punto]) -> bool:
     return len(zona) < 3 or punto_en_poligono(punto, zona)
 
 
+SEGUNDOS_OLVIDO_RASTRO = 3.0  # un rastro sin detecciones este tiempo se descarta
+
+
+@dataclass
+class _Rastro:
+    """Una misma «persona» a lo largo de las imágenes (puede ser algo fijo)."""
+    origen: tuple[float, float]   # punto de apoyo la primera vez, en píxeles
+    punto: tuple[float, float]
+    alto: float                   # alto del recuadro, en píxeles
+    ultima_vez: float
+    se_movio: bool = False
+
+
+def _punto(deteccion) -> tuple[float, float]:
+    return ((deteccion.x1 + deteccion.x2) / 2, deteccion.y2)
+
+
 class VigiaPersonas:
     """Decide, cámara por cámara, cuándo avisar que hay una persona en la zona."""
 
@@ -155,6 +179,30 @@ class VigiaPersonas:
         self.zona = list(zona or [])
         self.seguidos = 0
         self.ultimo_aviso: float | None = None
+        self.rastros: list[_Rastro] = []
+
+    def _que_se_movieron(self, momento: float, detecciones, minimo: float) -> list:
+        """Sigue cada detección (la más cercana, a menos de un alto de recuadro) y devuelve las
+        que ya se movieron al menos `minimo` altos de su recuadro desde que aparecieron."""
+        self.rastros = [r for r in self.rastros if momento - r.ultima_vez <= SEGUNDOS_OLVIDO_RASTRO]
+        libres = list(self.rastros)
+        movidas = []
+        for deteccion in sorted(detecciones, key=lambda d: -d.confianza):
+            punto, alto = _punto(deteccion), max(1.0, deteccion.y2 - deteccion.y1)
+            cercanos = [(((r.punto[0] - punto[0]) ** 2 + (r.punto[1] - punto[1]) ** 2) ** 0.5, i)
+                        for i, r in enumerate(libres)]
+            distancia, indice = min(cercanos, default=(None, None))
+            if distancia is None or distancia > max(alto, libres[indice].alto):
+                rastro = _Rastro(punto, punto, alto, momento)
+                self.rastros.append(rastro)
+            else:
+                rastro = libres.pop(indice)
+                rastro.punto, rastro.alto, rastro.ultima_vez = punto, alto, momento
+            recorrido = ((punto[0] - rastro.origen[0]) ** 2 + (punto[1] - rastro.origen[1]) ** 2) ** 0.5
+            rastro.se_movio = rastro.se_movio or recorrido >= minimo * alto
+            if rastro.se_movio or minimo <= 0:
+                movidas.append(deteccion)
+        return movidas
 
     def actualizar(self, momento: float, detecciones, ancho: int, alto: int,
                    parametros: ParametrosPersonas) -> list:
@@ -165,10 +213,12 @@ class VigiaPersonas:
         """
         if not parametros.activo:
             self.seguidos = 0
+            self.rastros = []
             return []
         adentro = [d for d in detecciones
                    if d.confianza >= parametros.confianza_minima
                    and en_zona(d.punto_de_apoyo(ancho, alto), self.zona)]
+        adentro = self._que_se_movieron(momento, adentro, parametros.movimiento_minimo)
         if not adentro:
             self.seguidos = 0
             return []

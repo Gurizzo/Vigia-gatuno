@@ -3,11 +3,22 @@
 # y se guardan fuera del repo, en %APPDATA%\Vigilancia y el Administrador de credenciales.
 
 detector:
-  modelo: modelos/yolox_s.onnx
+  # YOLOX-M (ver modelos/LEEME.md): con la cámara arriba del patio reconoce a los gatos mucho
+  # mejor que YOLOX-S, pero gasta unas 5 veces más procesador por imagen. Si no está bajado se
+  # usa modelo_respaldo, con un aviso en el registro. Para volver al liviano: modelo =
+  # modelos/yolox_s.onnx, mosaico: 1 e imagenes_por_segundo: 3.
+  modelo: modelos/yolox_m.onnx
+  modelo_respaldo: modelos/yolox_s.onnx
   confianza_minima: 0.35
+  # Recortes por imagen: el modelo mira a 640 px y una imagen de 2304 reducida deja al gato muy
+  # chico. 2 = dos mitades superpuestas (el doble de procesador). 1 = la imagen entera.
+  mosaico: 2
+  # Contar «perro» como gato: visto desde arriba el modelo muchas veces confunde al gato con un
+  # perro. Un perro de verdad también cuenta como gato. Nunca cuentan como persona.
+  perro_es_gato: true
   # Imágenes por segundo que se analizan DE CADA cámara. Todas comparten un solo detector:
   # si el procesador no da abasto, bajar este número (ver «Rendimiento» en el README).
-  imagenes_por_segundo: 3
+  imagenes_por_segundo: 1
   # Hilos del detector. 0 = automático: los menos que alcanzan para todas las cámaras
   # (más hilos detectan más rápido, pero gastan más procesador en total).
   hilos: 0

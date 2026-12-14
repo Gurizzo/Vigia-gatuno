@@ -25,8 +25,9 @@ from .alertas import Avisador, AvisoTelegram, borrar_evidencias_viejas, imagen_d
 from .camara import LectorCamara
 from .configuracion import (RAIZ, Almacen, Camara, Configuracion, cargar_configuracion,
                             camaras_a_vigilar, elegir_camara)
-from .detector import DetectorGatos
+from .detector import DetectorGatos, desde_configuracion
 from .comandos import EscuchaComandos
+from .estado import texto_gatos
 from .dibujo import (AMARILLO, ROJO, VERDE, dibujar_detecciones, dibujar_personas, dibujar_texto,
                      dibujar_zona_personas, dibujar_zonas, sin_tildes)
 from .motor import CamaraVigilada, MotorVarias
@@ -53,8 +54,8 @@ def dibujar_evidencia(camara: CamaraVigilada, imagen, detecciones):
     dibujar_zonas(vista, camara.zonas)
     dibujar_detecciones(vista, detecciones)
     monitor = camara.monitor
-    dibujar_texto(vista, sin_tildes(f"{camara.nombre} - gato: {monitor.lado or 'sin ver'}"
-                                    f"{' (armado)' if monitor.armado else ''}"))
+    dibujar_texto(vista, sin_tildes(f"{camara.nombre} - "
+                                    + texto_gatos(len(detecciones), monitor.lado, monitor.armado)))
     return vista
 
 
@@ -254,8 +255,7 @@ def main() -> None:
         avisador.avisar("Aviso de prueba de Vigilancia.", imagen_de_prueba(), "prueba")
         return
 
-    detector = DetectorGatos(RAIZ / configuracion.detector["modelo"],
-                             configuracion.detector["confianza_minima"])
+    detector = desde_configuracion(RAIZ, configuracion.detector)
     if argumentos.captura or argumentos.video:
         camara = elegir_camara(almacen, argumentos.camara)
         if argumentos.captura:

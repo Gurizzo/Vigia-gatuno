@@ -23,7 +23,7 @@ ANCHO, ALTO = 1000, 500
 # Zona de personas: la mitad de abajo (el patio). Afuera = la vereda, arriba.
 PATIO = [(0.0, 0.5), (1.0, 0.5), (1.0, 1.0), (0.0, 1.0)]
 ACTIVO = ParametrosPersonas(activo=True, confianza_minima=0.5, cuadros_seguidos=3,
-                            minutos_entre_avisos=10)
+                            minutos_entre_avisos=10, movimiento_minimo=0)
 
 
 def persona(x, y_pies, confianza=0.8, alto=200):
@@ -67,12 +67,13 @@ def test_una_deteccion_suelta_no_avisa():
 def test_confianza_menor_a_la_minima_no_cuenta():
     vigia = VigiaPersonas(PATIO)
     assert pasar(vigia, range(10), [persona(0.5, 0.8, confianza=0.45)]) == []
-    estricto = ParametrosPersonas(activo=True, confianza_minima=0.4, cuadros_seguidos=3)
+    estricto = ParametrosPersonas(activo=True, confianza_minima=0.4, cuadros_seguidos=3,
+                                  movimiento_minimo=0)
     assert pasar(VigiaPersonas(PATIO), range(3), [persona(0.5, 0.8, 0.45)], estricto) == [2]
 
 
 def test_con_un_solo_cuadro_configurado_avisa_enseguida():
-    rapido = ParametrosPersonas(activo=True, cuadros_seguidos=1)
+    rapido = ParametrosPersonas(activo=True, cuadros_seguidos=1, movimiento_minimo=0)
     assert pasar(VigiaPersonas(PATIO), [0], [persona(0.5, 0.8)], rapido) == [0]
 
 
@@ -92,7 +93,8 @@ def test_cada_camara_tiene_su_propio_intervalo():
 
 
 def test_intervalo_cero_avisa_en_cada_racha():
-    sin_espera = ParametrosPersonas(activo=True, cuadros_seguidos=2, minutos_entre_avisos=0)
+    sin_espera = ParametrosPersonas(activo=True, cuadros_seguidos=2, minutos_entre_avisos=0,
+                                    movimiento_minimo=0)
     vigia = VigiaPersonas(PATIO)
     assert pasar(vigia, [0, 1], [persona(0.5, 0.8)], sin_espera) == [1]
     pasar(vigia, [2], [], sin_espera)
