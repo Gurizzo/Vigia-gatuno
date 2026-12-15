@@ -59,7 +59,7 @@ afuera o deja de verse en el patio.
   sólo obedece al chat configurado.
 - `vigilancia/demo_casa_sola.py`: demo con una persona dibujada (formas con degradé: planas no las
   detecta) que pasa por la vereda y entra al patio.
-- `vigilancia/porton.py`: aviso al llegar en auto (PR #10, que quedó en `feat/porton-aviso`; llegó a `main` el 13/12/2026 junto con la casa sola y la alarma de personas). `ObservadorRiel` (LIBRE/GATO/DUDA),
+- `vigilancia/porton.py`: aviso al llegar en auto. `ObservadorRiel` (LIBRE/GATO/DUDA),
   `DetectorLlegada` (vehículos seguidos en la zona de llegada: quieto o acercándose N s = llegó),
   `VigiaPorton` (une los dos dentro del motor) y `ParametrosPorton` (ventana → `ajustes.yaml`, clave `porton`).
   Puro (sólo numpy), probado en `tests/test_porton.py`. `MotorVarias(porton=...)` lo llama en `analizar`.
@@ -248,8 +248,7 @@ afuera o deja de verse en el patio.
   del detector da gatos y vehículos (`DetectorGatos.detectar_clases`).
 - La demo del portón usa autos dibujados con OpenCV y sombreado (planos no los detecta): de
   ~300 px de largo dan 83-89 %.
-- **Portón y casa sola juntos** (13/12/2026; el PR #10 se había mergeado a `feat/porton-aviso` y
-  no a `main`): `MotorVarias._detectar` arma **una sola pasada** del modelo por imagen con las
+- **Portón y casa sola juntos**: `MotorVarias._detectar` arma **una sola pasada** del modelo por imagen con las
   clases que hagan falta: gato siempre, persona si la alarma vigila esa cámara en ese momento y
   vehículos en la cámara de llegada. Sin clases extra usa `detectar()` (los detectores simulados
   de las pruebas viejas no tienen `detectar_clases`). Las zonas `personas`, `riel` y `llegada`
