@@ -69,6 +69,13 @@ def test_url_generica_lleva_credenciales_en_la_direccion():
     assert construir_url("10.0.0.5", 554, "", "", "/live") == "rtsp://10.0.0.5:554/live"
 
 
+def test_url_con_usuario_y_clave_vacia_no_rompe_la_direccion():
+    # Cámara con admin sin clave: la URL lleva «admin:@» (sin clave, sin error).
+    assert construir_url("10.0.0.5", 554, "admin", "", "/live") == "rtsp://admin:@10.0.0.5:554/live"
+    assert construir_url("10.0.0.5", 554, "admin", "", RUTA_XMEYE_SECUNDARIO).startswith(
+        "rtsp://10.0.0.5:554/user=admin&password=&")
+
+
 def test_url_enmascarada_no_muestra_la_clave():
     camara = camara_ejemplo()
     assert "secreta" not in camara.url_enmascarada()
