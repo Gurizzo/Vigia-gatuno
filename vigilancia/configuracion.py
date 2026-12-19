@@ -23,6 +23,7 @@ from urllib.parse import quote
 import yaml
 from dotenv import load_dotenv
 
+from .division import ROTULOS
 from .personas import ParametrosPersonas
 from .porton import ParametrosPorton
 from .secretos import borrar_secreto, enmascarar, guardar_secreto, obtener_secreto
@@ -108,6 +109,12 @@ class Camara:
     transporte: str = "tcp"
     vigilar: bool = True  # entra en «Vigilar» (todas las marcadas, en un solo proceso)
     origen: str = field(default="app", compare=False)  # "app" o "env"
+    dividir: str = "no"  # cámara dual: «arriba-abajo» o «izquierda-derecha» (ver division.py)
+
+    @property
+    def id_credencial(self) -> str:
+        """Con qué id se guarda la clave (las mitades de una cámara comparten la misma)."""
+        return self.id
 
     def url_rtsp(self, clave: str, liviano: bool = False) -> str:
         """Contiene la clave: no imprimir. Para mostrar, usar url_enmascarada()."""
@@ -117,6 +124,18 @@ class Camara:
     def url_enmascarada(self) -> str:
         marca = "CLAVEOCULTA"  # sin caracteres que se codifiquen en la URL
         return construir_url(self.ip, self.puerto, self.usuario, marca, self.ruta).replace(marca, "***")
+
+
+@dataclass
+class CamaraDividida(Camara):
+    """Una mitad de una cámara dividida: se vigila y se ve como una cámara más, pero la conexión
+    y la clave son las de la cámara física (`fisica`)."""
+    fisica: str = ""
+    parte: int = 0
+
+    @property
+    def id_credencial(self) -> str:
+        return self.fisica
 
 
 def validar_camara(nombre: str, ip: str, puerto: str | int) -> list[str]:
@@ -221,11 +240,34 @@ class Almacen:
         desde_env = self._camara_env()
         return camaras + ([desde_env] if desde_env else [])
 
-    def obtener(self, id_camara: str) -> Camara:
+    def vistas(self) -> list[Camara]:
+        """Lo que se vigila y se ve: cada cámara dividida son dos (`<id>-1`, `<id>-2`)."""
+        salida: list[Camara] = []
         for camara in self.listar():
+            if camara.dividir not in ROTULOS:
+                salida.append(camara)
+                continue
+            for parte, rotulo in enumerate(ROTULOS[camara.dividir]):
+                salida.append(CamaraDividida(
+                    id=f"{camara.id}-{parte + 1}", nombre=f"{camara.nombre} ({rotulo})",
+                    ip=camara.ip, puerto=camara.puerto, usuario=camara.usuario, ruta=camara.ruta,
+                    transporte=camara.transporte, vigilar=camara.vigilar, origen=camara.origen,
+                    dividir=camara.dividir, fisica=camara.id, parte=parte))
+        return salida
+
+    def obtener(self, id_camara: str) -> Camara:
+        for camara in self.vistas():
             if camara.id == id_camara:
                 return camara
         raise KeyError(f"No hay ninguna cámara con id '{id_camara}'.")
+
+    def obtener_fisica(self, camara: Camara) -> Camara:
+        """La cámara como está guardada (la que se edita, se borra o se apaga)."""
+        ident = camara.id_credencial
+        for guardada in self.listar():
+            if guardada.id == ident:
+                return guardada
+        raise KeyError(f"No hay ninguna cámara con id '{ident}'.")
 
     def nuevo_id(self, nombre: str) -> str:
         return generar_id(nombre, {c.id for c in self.listar()})
@@ -255,7 +297,7 @@ class Almacen:
     def clave(self, camara: Camara) -> str:
         if camara.origen == "env":
             return os.environ.get("CAMARA_CLAVE", "")
-        return obtener_secreto(f"camara:{camara.id}") or ""
+        return obtener_secreto(f"camara:{camara.id_credencial}") or ""
 
     def url_rtsp(self, camara: Camara, liviano: bool = False) -> str:
         """Contiene la clave: no imprimir. liviano=True usa el flujo secundario (vista en vivo)."""
@@ -448,7 +490,7 @@ class Almacen:
 
 
 def elegir_camara(almacen: Almacen, id_camara: str | None) -> Camara:
-    camaras = almacen.listar()
+    camaras = almacen.vistas()
     if id_camara:
         try:
             return almacen.obtener(id_camara)
@@ -467,7 +509,7 @@ def camaras_a_vigilar(almacen: Almacen, id_camara: str | None = None,
     """Con --camara, esa sola; si no, todas las marcadas para vigilar que tengan zonas."""
     if id_camara:
         return [elegir_camara(almacen, id_camara)]
-    camaras = almacen.listar()
+    camaras = almacen.vistas()
     if not camaras:
         raise SystemExit("No hay cámaras configuradas. Abrir la ventana: python -m vigilancia.interfaz")
     elegidas = []

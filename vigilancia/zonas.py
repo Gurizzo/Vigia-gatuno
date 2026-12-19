@@ -28,6 +28,7 @@ import cv2
 
 from .camara import capturar_una_imagen
 from .configuracion import Almacen, elegir_camara
+from .division import recortar
 from .dibujo import (AMARILLO, CELESTE, MAGENTA, NARANJA, ROJO, VERDE, dibujar_texto,
                      dibujar_zona_personas, dibujar_zonas)
 from .geometria import lado_de_linea
@@ -61,6 +62,9 @@ def main() -> None:
         imagen = capturar_una_imagen(almacen.url_rtsp(camara), camara.transporte)
         if imagen is None:
             raise SystemExit("No llegó imagen de la cámara. Revisar la IP, el usuario y la clave.")
+
+    if camara.id != camara.id_credencial:  # una mitad de una cámara dividida: sólo su parte
+        imagen = recortar(imagen, camara.dividir, camara.parte)
 
     if argumentos.personas:
         dibujar_personas_zona(imagen, almacen, camara, zonas_previas)

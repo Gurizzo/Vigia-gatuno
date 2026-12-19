@@ -70,6 +70,12 @@ afuera o deja de verse en el patio.
 - `vigilancia/secretos.py`: claves y token en el Administrador de credenciales (keyring) y `enmascarar()`.
 - `vigilancia/descubrimiento.py`: búsqueda de cámaras (WS-Discovery multicast, escaneo de la /24 propia, ONVIF directo) y `obtener_url_stream()` (GetProfiles/GetStreamUri con WS-Security digest).
 - `vigilancia/vista.py`: escalado puro de la vista (ajustar con bandas, 100 %, mosaico, tamaño inicial, limitar a la pantalla). Probado en `tests/test_vista.py`.
+- `vigilancia/division.py`: cámara dividida (dual). `recortar` (arriba-abajo o izquierda-derecha),
+  `VistaParte` (la mitad, sobre el lector compartido) y `lector_para` (una conexión por cámara física).
+  Las mitades son ids `<id>-1` y `<id>-2` (`Almacen.vistas()`, `CamaraDividida`; la clave es la de la física).
+  Probado en `tests/test_division.py`.
+- `vigilancia/ptz.py`: `ControlPTZ`, control PTZ por ONVIF (mover, zoom, presets, inicio, relé luz/sirena).
+  Cliente inyectable (`enviar`), probado con uno simulado en `tests/test_ptz.py`. `abrir` devuelve None si no hay PTZ.
 - `vigilancia/visor.py`: ventana de OpenCV de la vista en vivo (teclas, pantalla completa, mosaico, fps). La usan el proceso `vigilancia.visor`, `vigilancia --mostrar` y la demo.
 - `vigilancia/pantallas.py`: monitores de Windows por `ctypes` (área de trabajo, marco de la ventana, DPI por monitor).
 - `vigilancia/estado.py`: JSON por cámara en `%APPDATA%\Vigilancia\estado\` con lo que ve el motor (detecciones normalizadas, lado, último aviso), escrito de forma atómica; el visor lo lee.
@@ -92,6 +98,10 @@ afuera o deja de verse en el patio.
   datos (la carpeta, sólo si queda vacía) y las credenciales del servicio de la app. Probado en `tests/test_desinstalar.py`.
 
 ## Decisiones
+- **Cámara dual** (`dividir` en `camaras.yaml`): una sola conexión; las mitades son dos cámaras para el
+  motor y el visor. La cámara dual del usuario (XM535) entrega **un RTSP con las dos vistas apiladas**
+  (perfil principal 2304×2592 = dos de 2304×1296), no dos canales. Sus zonas van por mitad.
+- **PTZ**: teclas I/J/K/L, U/O, P, G, N, T en el visor (no se usan las letras de la vista para PTZ).
 - **Ventana en Tkinter**: viene con Python y no abre puertos (una web local sí). La vigilancia
   corre en un proceso aparte, así no se traba la ventana.
 - **Todas las cámaras en un solo proceso** (desde v1.1.0; antes, un proceso por cámara): un hilo

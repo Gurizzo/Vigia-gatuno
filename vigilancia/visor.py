@@ -26,17 +26,23 @@ import numpy as np
 
 from .camara import LectorCamara
 from .configuracion import Almacen, elegir_camara
+from .descubrimiento import ErrorOnvif
+from .division import lector_para
 from .dibujo import (ROJO, dibujar_detecciones_en_vista, dibujar_personas_en_vista,
                      dibujar_zonas_en_vista, sin_tildes, texto_con_borde)
 from .estado import EstadoMotor, leer_estado, texto_gatos
 from .pantallas import (activar_dpi, area_de_trabajo, area_para_imagen, bordes_de_ventana,
                         maximizada)
+from .ptz import VELOCIDAD, ControlPTZ
 from .seguimiento import Zonas
 from .vista import Rect, ajustar, celdas, componer, limitar_a_area, tamanio_100, tamanio_inicial
 
 FONDO = (20, 20, 20)
 TECLA_F11 = 0x7A0000
 FLECHA_IZQUIERDA, FLECHA_DERECHA = 0x250000, 0x270000
+AYUDA_PTZ = "I/J/K/L mover | U/O zoom | P volver a vigilancia | G guardar vigilancia | N inicio | T luz"
+AVISO_MOVIDA = "La cámara se movió: las zonas ya no coinciden. P: volver a la posición de vigilancia"
+TECLAS_PTZ = "ijklnopgtu"
 AYUDA = "A ajustar | 1 tamano real | F11 pantalla completa | M mosaico | Tab otra camara | Esc salir"
 
 
@@ -48,6 +54,7 @@ class Fuente:
     zonas: Zonas | None = None
     obtener_estado: Callable[[], EstadoMotor | None] = lambda: None
     al_cerrar: Callable[[], None] = lambda: None
+    control: ControlPTZ | None = None   # PTZ de la cámara física (None si no tiene)
     _momentos: deque = field(default_factory=lambda: deque(maxlen=60))
 
     def imagen(self) -> np.ndarray | None:
@@ -119,6 +126,7 @@ class Visor:
         self._clic: tuple[int, int] | None = None
         self._doble_clic = False
         self._abierta = False
+        self._aviso_ptz: tuple[str, float] = ("", 0.0)
 
     # --- ventana ------------------------------------------------------------------------
     def abrir(self, ancho_imagen: int = 1280, alto_imagen: int = 720) -> None:
@@ -253,7 +261,16 @@ class Visor:
 
     def _componer(self, ancho: int, alto: int) -> np.ndarray:
         if not self.mosaico:
-            lienzo = self._dibujar_camara(self.fuentes[self.indice], ancho, alto, chico=False)
+            actual = self.fuentes[self.indice]
+            lienzo = self._dibujar_camara(actual, ancho, alto, chico=False)
+            if actual.control and actual.control.movida:
+                cv2.rectangle(lienzo, (0, 36), (ancho, 66), ROJO, -1)
+                texto_con_borde(lienzo, AVISO_MOVIDA, (10, 58), 0.55)
+            if actual.control and time.time() < self.ayuda_hasta:
+                texto_con_borde(lienzo, AYUDA_PTZ, (10, alto - 28), 0.5)
+            texto, hasta = self._aviso_ptz
+            if texto and time.time() < hasta:
+                texto_con_borde(lienzo, texto, (10, alto - 70 if alto > 150 else alto - 10), 0.55)
         else:
             lienzo = np.full((alto, ancho, 3), FONDO, np.uint8)
             self._celdas = celdas(ancho, alto, len(self.fuentes))
@@ -276,6 +293,7 @@ class Visor:
         if visible < 1:
             return False
         self._vigilar_tamanio()
+        self._revisar_ptz()
         rect = self._rect() or self.ultimo_rect
         imagen = self._componer(rect[2], rect[3])
         try:
@@ -318,7 +336,54 @@ class Visor:
             self.indice, self.mosaico = (self.indice - 1) % len(self.fuentes), False
         elif letra == "h":
             self.ayuda_hasta = time.time() + 6
+        elif letra in TECLAS_PTZ:
+            self._tecla_ptz(letra)
         return True
+
+    # --- PTZ (cámaras que lo tienen por ONVIF) -------------------------------------------------
+    def _revisar_ptz(self) -> None:
+        for fuente in self.fuentes:
+            if fuente.control:
+                self._ejecutar_ptz(fuente.control.revisar_parada)
+
+    def _ejecutar_ptz(self, accion) -> None:
+        try:
+            accion()
+        except ErrorOnvif as error:
+            self._aviso(f"PTZ: {error}")
+
+    def _aviso(self, texto: str) -> None:
+        self._aviso_ptz = (sin_tildes(texto), time.time() + 4)
+
+    def _tecla_ptz(self, letra: str) -> None:
+        """Atiende una tecla PTZ de la cámara que se ve (si no tiene PTZ, no pasa nada)."""
+        control = self.fuentes[self.indice].control
+        if control is None:
+            return
+        if self.mosaico:
+            self._aviso("PTZ: elegí una cámara (Tab) para moverla")
+            return
+        acciones = {
+            "i": lambda: control.mover(0, VELOCIDAD), "k": lambda: control.mover(0, -VELOCIDAD),
+            "j": lambda: control.mover(-VELOCIDAD, 0), "l": lambda: control.mover(VELOCIDAD, 0),
+            "u": lambda: control.mover(0, 0, VELOCIDAD), "o": lambda: control.mover(0, 0, -VELOCIDAD),
+            "n": control.ir_a_inicio,
+            "p": lambda: self._aviso("" if control.ir_a_vigilancia() else
+                                     "No hay posición de vigilancia: movela y apretá G"),
+            "g": lambda: (control.guardar_vigilancia(), self._aviso("Posición de vigilancia guardada")),
+            "t": lambda: control.luz(not control.luz_encendida),
+        }
+        self._ejecutar_ptz(acciones[letra])
+
+
+def _abrir_ptz(almacen: Almacen, camara) -> ControlPTZ | None:
+    """PTZ por ONVIF de la cámara física. Si no tiene o no responde, la vista sigue sin PTZ."""
+    fisica = almacen.obtener_fisica(camara)
+    try:
+        return ControlPTZ.abrir(fisica.ip, fisica.usuario, almacen.clave(fisica))
+    except Exception as error:  # nunca tumbar la vista por el PTZ; sin detalles (credenciales)
+        print(f"PTZ no disponible para «{fisica.nombre}» ({type(error).__name__}).", flush=True)
+        return None
 
 
 def main() -> None:
@@ -331,16 +396,21 @@ def main() -> None:
                             help="liviana: flujo secundario, más fluido (predeterminado)")
     argumentos = analizador.parse_args()
     almacen = Almacen()
-    camaras = almacen.listar() if argumentos.todas else [elegir_camara(almacen, argumentos.camara)]
+    camaras = almacen.vistas() if argumentos.todas else [elegir_camara(almacen, argumentos.camara)]
     if not camaras:
         raise SystemExit("No hay cámaras cargadas.")
     liviano = argumentos.calidad == "liviana"
+    compartidos: dict = {}  # una conexión por cámara física (las dos mitades comparten)
+    controles: dict = {}    # PTZ por cámara física: None si no lo tiene
     fuentes = []
     for camara in camaras:
-        lector = LectorCamara(almacen.url_rtsp(camara, liviano), camara.transporte,
-                              f"visor {camara.nombre}").iniciar()
+        lector = lector_para(camara, compartidos, lambda c: LectorCamara(
+            almacen.url_rtsp(c, liviano), c.transporte, f"visor {c.nombre}").iniciar())
+        if camara.id_credencial not in controles:
+            controles[camara.id_credencial] = _abrir_ptz(almacen, camara)
         fuentes.append(Fuente(camara.nombre, lector, almacen.cargar_zonas(camara.id),
-                              estado_desde_archivo(almacen, camara.id), lector.detener))
+                              estado_desde_archivo(almacen, camara.id), lambda: None,
+                              control=controles[camara.id_credencial]))
     print(f"Visor abierto ({len(fuentes)} cámara(s), calidad {argumentos.calidad}).")
     titulo = "Vigilancia - todas las camaras" if argumentos.todas else f"Vigilancia - {camaras[0].nombre}"
     visor = Visor(fuentes, titulo, almacen, mosaico=argumentos.todas)
@@ -353,6 +423,8 @@ def main() -> None:
         print(f"Error de OpenCV en el visor: {error}", flush=True)
     finally:
         visor.cerrar()
+        for lector in compartidos.values():
+            lector.detener()
         print("Visor cerrado.")
 
 
