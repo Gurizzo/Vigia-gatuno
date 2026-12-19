@@ -273,10 +273,13 @@ class MotorVarias:
         aviso = porton.analizar_llegada(momento, vehiculos, riel is not None and riel.con_imagen)
         if aviso is None:
             return
-        # La foto es sólo el recorte del riel (patio propio). Si la cámara del riel no tiene
-        # imagen, el aviso va sin foto: la imagen entera de la llegada puede mostrar la calle,
-        # matrículas o peatones, y además quedaría guardada en evidencias (Ley 18.331).
-        camara.avisar(aviso.texto, aviso.foto, LLEGADA)
+        # Predeterminado «entera»: la imagen de la cámara de llegada (sirve para saber qué auto
+        # llegó). Puede mostrar la calle, matrículas o peatones, y queda en evidencias: por eso
+        # «riel» manda sólo el recorte del riel (patio propio; sin imagen del riel, sin foto).
+        foto = aviso.foto
+        if porton.parametros.foto_llegada == "entera" and imagen is not None:
+            foto = imagen.copy()
+        camara.avisar(aviso.texto, foto, LLEGADA)
         camara.estado.ultimo_aviso = aviso.texto
         camara.estado.momento_aviso = self.reloj()
 

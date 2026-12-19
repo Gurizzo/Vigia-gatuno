@@ -267,7 +267,7 @@ def test_aviso_de_llegada_sin_riel_no_manda_ni_guarda_la_foto_de_la_calle(tmp_pa
         return Respuesta()
 
     monkeypatch.setattr(alertas.requests, "post", post)
-    motor, reloj, avisos, lectores = armar(camara_riel="costado")
+    motor, reloj, avisos, lectores = armar(camara_riel="costado", foto_llegada="riel")
     carpeta = tmp_path / "evidencias"
     avisador = Avisador({"telegram": True, "windows": False}, AvisoTelegram("1:x", "42"), carpeta,
                         "Calle")

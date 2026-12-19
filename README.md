@@ -111,8 +111,13 @@ está. Con este aviso, cuando llega un auto la app manda por Telegram cómo est�
 - 🚗 Llegó un auto — ⚠️ ¡el gato está sobre el riel!
 - 🚗 Llegó un auto — ❓ no puedo confirmar si el riel está libre (y el motivo)
 
-La foto del aviso es sólo el **recorte del riel**. Si la cámara del riel no tiene imagen, el aviso
-va sin foto: nunca se manda ni se guarda la imagen de la cámara de llegada.
+La foto del aviso se elige en la ventana, en «Aviso al llegar en auto», con **Foto del aviso**:
+
+- **entera** (predeterminada): la imagen de la cámara de llegada, para saber **qué auto llegó**.
+  Puede mostrar la calle, matrículas o peatones, y queda en tus evidencias (y en tu chat de
+  Telegram). Si esa cámara no diera imagen, usa el recorte del riel como respaldo.
+- **riel**: sólo el recorte del riel (tu patio). Si la cámara del riel no tiene imagen, el aviso va
+  sin foto.
 
 **La app sólo avisa: no abre ni cierra el portón** y no lee matrículas.
 
@@ -470,9 +475,12 @@ ningún lado) y no reconoce caras ni identifica a nadie: sólo dice «hay una pe
 cámaras a tu terreno y poné el cartel (ver «Modo casa sola»).
 
 **Aviso al llegar en auto:** busca vehículos sólo dentro de la zona de llegada y no lee ni guarda
-matrículas. La foto del aviso es el recorte del riel (tu patio); si la cámara del riel no tiene
-imagen, el aviso va sin foto, así no sale ni queda guardada una imagen de la calle. Dibujá la zona
-de llegada sobre tu entrada y no sobre la vía pública (Ley 18.331 de protección de datos
+matrículas. Por defecto la foto del aviso es la **imagen entera de la cámara de llegada**, para
+saber qué auto llegó. Esa imagen puede mostrar la calle, matrículas o peatones, y queda guardada en
+`%APPDATA%\Vigilancia\evidencias`. Si no querés eso, elegí **Foto del aviso: riel** (sólo el recorte
+de tu patio; si la cámara del riel no tiene imagen, el aviso va sin foto). Dibujá la zona de llegada
+sobre tu entrada y no sobre la vía pública, y con la foto entera poné `dias_evidencias: 30` en
+`config.yaml` para que la vigilancia borre sola las fotos viejas (Ley 18.331 de protección de datos
 personales).
 
 **Aviso de versión nueva:** lo único más que la app consulta por Internet es

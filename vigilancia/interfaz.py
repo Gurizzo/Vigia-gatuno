@@ -33,7 +33,7 @@ from .estado import leer_estado, texto_gatos
 from .pantallas import area_de_trabajo
 from .icono import identificar_proceso, poner_icono
 from .personas import CONTINUO, HORARIO, ParametrosPersonas, hora_valida
-from .porton import SENSIBILIDADES
+from .porton import FOTOS_LLEGADA, SENSIBILIDADES
 from .vista import limitar_a_area
 from .configuracion import (CONGELADO, RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen,
                             AjustesIlegibles, Camara, validar_camara)
@@ -481,6 +481,11 @@ class VentanaPrincipal(tk.Tk):
                                                                      pady=(4, 0))
         ttk.Combobox(cuadro, textvariable=self.porton_sensibilidad, state="readonly", width=8,
                      values=list(SENSIBILIDADES)).grid(row=3, column=1, sticky="w", padx=4, pady=(4, 0))
+        self.porton_foto = tk.StringVar(value=p.foto_llegada)
+        ttk.Label(cuadro, text="Foto del aviso").grid(row=3, column=2, sticky="w", padx=(12, 0),
+                                                     pady=(4, 0))
+        ttk.Combobox(cuadro, textvariable=self.porton_foto, state="readonly", width=8,
+                     values=list(FOTOS_LLEGADA)).grid(row=3, column=3, sticky="w", pady=(4, 0))
         botones = ttk.Frame(cuadro)
         botones.grid(row=4, column=0, columnspan=4, sticky="w", pady=(6, 0))
         ttk.Button(botones, text="Guardar", command=self._guardar_porton).pack(side="left")
@@ -489,8 +494,10 @@ class VentanaPrincipal(tk.Tk):
         ttk.Label(botones, text="La app sólo avisa: no abre ni cierra el portón.",
                   foreground="gray").pack(side="left", padx=8)
         ttk.Label(cuadro, foreground="gray", wraplength=620, justify="left",
-                  text="Dibujá la llegada sobre tu entrada, no sobre la calle. La foto del aviso es "
-                       "sólo el recorte del riel; si esa cámara no tiene imagen, va sin foto."
+                  text="Dibujá la llegada sobre tu entrada, no sobre la calle. Foto «entera»: la imagen "
+                       "de la cámara de llegada (muestra qué auto llegó; puede mostrar la calle y "
+                       "queda en evidencias). Foto «riel»: sólo el recorte del riel; sin imagen del "
+                       "riel, va sin foto."
                   ).grid(row=5, column=0, columnspan=4, sticky="w", pady=(6, 0))
         self._porton_inicial = p
 
@@ -525,6 +532,7 @@ class VentanaPrincipal(tk.Tk):
         p.camara_llegada = self._nombres_camaras.get(self.porton_llegada.get(), "")
         p.segundos_llegada, p.minutos_entre_avisos = segundos, minutos
         p.sensibilidad = self.porton_sensibilidad.get()
+        p.foto_llegada = self.porton_foto.get()
         if p.activo and not (p.camara_riel and p.camara_llegada):
             messagebox.showwarning("Vigilancia", "Elegí qué cámara ve el riel y cuál la llegada.",
                                    parent=self)
