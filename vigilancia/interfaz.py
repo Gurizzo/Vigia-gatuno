@@ -36,7 +36,7 @@ from .personas import CONTINUO, HORARIO, ParametrosPersonas, hora_valida
 from .porton import FOTOS_LLEGADA, SENSIBILIDADES
 from .vista import limitar_a_area
 from .configuracion import (CONGELADO, RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen,
-                            AjustesIlegibles, Camara, validar_camara)
+                            AjustesIlegibles, Camara, cargar_configuracion, validar_camara)
 
 SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 AYUDA_TELEGRAM = (
@@ -484,8 +484,10 @@ class VentanaPrincipal(tk.Tk):
         self.porton_foto = tk.StringVar(value=p.foto_llegada)
         ttk.Label(cuadro, text="Foto del aviso").grid(row=3, column=2, sticky="w", padx=(12, 0),
                                                      pady=(4, 0))
-        ttk.Combobox(cuadro, textvariable=self.porton_foto, state="readonly", width=8,
-                     values=list(FOTOS_LLEGADA)).grid(row=3, column=3, sticky="w", pady=(4, 0))
+        combo_foto = ttk.Combobox(cuadro, textvariable=self.porton_foto, state="readonly", width=8,
+                                  values=list(FOTOS_LLEGADA))
+        combo_foto.grid(row=3, column=3, sticky="w", pady=(4, 0))
+        combo_foto.bind("<<ComboboxSelected>>", lambda _e: self._aviso_foto_entera())
         botones = ttk.Frame(cuadro)
         botones.grid(row=4, column=0, columnspan=4, sticky="w", pady=(6, 0))
         ttk.Button(botones, text="Guardar", command=self._guardar_porton).pack(side="left")
@@ -514,6 +516,16 @@ class VentanaPrincipal(tk.Tk):
             self.porton_riel.set(por_id.get(p.camara_riel, unica))
         if not self.porton_llegada.get():
             self.porton_llegada.set(por_id.get(p.camara_llegada, unica))
+
+    def _aviso_foto_entera(self) -> None:
+        """La foto entera muestra la calle: sin días de retención, queda sin límite."""
+        if self.porton_foto.get() != "entera":
+            return
+        dias = float(cargar_configuracion().alertas.get("dias_evidencias", 0) or 0)
+        if dias == 0:
+            messagebox.showinfo("Vigilancia", "Con la foto entera, las fotos de la calle se guardan "
+                                "sin límite de tiempo. Conviene poner días de retención en "
+                                "config.yaml (alertas → dias_evidencias).", parent=self)
 
     def _guardar_porton(self) -> None:
         try:

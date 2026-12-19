@@ -61,7 +61,8 @@ def test_paso_sale_sin_error_cuando_la_ventana_ya_no_existe(monkeypatch):
     assert visor.paso() is False
 
 
-def test_paso_sale_sin_error_si_la_ventana_se_cierra_al_leer_teclas(monkeypatch):
+def test_error_de_opencv_al_leer_teclas_no_se_traga(monkeypatch):
+    # Sólo getWindowProperty e imshow están protegidos; otro cv2.error llega a main() y va al log.
     visor = _visor_abierto()
     monkeypatch.setattr(cv2, "getWindowProperty", lambda *_: 1.0)
     monkeypatch.setattr(visor, "_vigilar_tamanio", lambda: None)
@@ -69,7 +70,8 @@ def test_paso_sale_sin_error_si_la_ventana_se_cierra_al_leer_teclas(monkeypatch)
     monkeypatch.setattr(visor, "_componer", lambda *_: np.zeros((240, 320, 3), np.uint8))
     monkeypatch.setattr(cv2, "imshow", lambda *_: None)
     monkeypatch.setattr(cv2, "waitKeyEx", _error_de_opencv)
-    assert visor.paso() is False
+    with pytest.raises(cv2.error):
+        visor.paso()
 
 
 def test_esc_cierra_el_visor(monkeypatch):

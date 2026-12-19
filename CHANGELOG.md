@@ -4,6 +4,9 @@ Formato: una sección por versión, la más nueva arriba. Fechas en dd/mm/aaaa.
 
 ## Sin publicar
 
+- **Al actualizar, el aviso de llegada pasa a mandar la foto entera.** Para volver al
+  comportamiento anterior, elegí «riel» en «Foto del aviso» (ajustes del portón).
+
 - **Cierre del visor sin cartel de error**: al cerrar la ventana con la X, con Esc o al cerrarse
   la app, OpenCV ya había destruido la ventana y el visor lanzaba `cv2.error`. Ahora sale limpio
   y suelta las cámaras igual (`tests/test_visor.py`).
