@@ -72,7 +72,7 @@ afuera o deja de verse en el patio.
 - `vigilancia/vista.py`: escalado puro de la vista (ajustar con bandas, 100 %, mosaico, tamaño inicial, limitar a la pantalla). Probado en `tests/test_vista.py`.
 - `vigilancia/division.py`: cámara dividida (dual). `recortar` (arriba-abajo o izquierda-derecha),
   `VistaParte` (la mitad, sobre el lector compartido) y `lector_para` (una conexión por cámara física).
-  Las mitades son ids `<id>-1` y `<id>-2` (`Almacen.vistas()`, `CamaraDividida`; la clave es la de la física).
+  Las mitades son ids `<id>_1` y `<id>_2` (con «_», que `generar_id` nunca usa) (`Almacen.vistas()`, `CamaraDividida`; la clave es la de la física).
   Probado en `tests/test_division.py`.
 - `vigilancia/ptz.py`: `ControlPTZ`, control PTZ por ONVIF (mover, zoom, presets, inicio, relé luz/sirena).
   Cliente inyectable (`enviar`), probado con uno simulado en `tests/test_ptz.py`. `abrir` devuelve None si no hay PTZ.

@@ -1,7 +1,7 @@
 """Cámara dividida: una sola conexión con dos vistas apiladas (la cámara dual del usuario).
 
 Una cámara «dividida» se conecta una vez (un `LectorCamara`) y aparece como dos cámaras: cada
-mitad tiene su id (`<id>-1`, `<id>-2`), su nombre, sus zonas, su alarma y su rol en el portón.
+mitad tiene su id (`<id>_1`, `<id>_2`), su nombre, sus zonas, su alarma y su rol en el portón.
 Puro (sólo numpy), probado con imágenes sintéticas en `tests/test_division.py`.
 """
 
@@ -24,8 +24,9 @@ def recortar(imagen: np.ndarray, modo: str, parte: int) -> np.ndarray:
         recorte = imagen[:, :corte] if parte == 0 else imagen[:, corte:]
     else:
         return imagen
-    # Columnas recortadas no son contiguas: OpenCV/DNN necesitan la memoria ordenada.
-    return np.ascontiguousarray(recorte)
+    # Copia: el lector comparte el cuadro entre las dos mitades y el motor o el visor podrían
+    # escribir sobre él. Además, las columnas no son contiguas y OpenCV/DNN lo necesitan.
+    return np.array(recorte, order="C", copy=True)
 
 
 def lector_para(camara, compartidos: dict, crear):

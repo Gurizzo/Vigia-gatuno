@@ -40,9 +40,12 @@ from .vista import Rect, ajustar, celdas, componer, limitar_a_area, tamanio_100,
 FONDO = (20, 20, 20)
 TECLA_F11 = 0x7A0000
 FLECHA_IZQUIERDA, FLECHA_DERECHA = 0x250000, 0x270000
-AYUDA_PTZ = "I/J/K/L mover | U/O zoom | P volver a vigilancia | G guardar vigilancia | N inicio | T luz"
+AYUDA_PTZ = ("I/J/K/L mover | U/O zoom | P volver a vigilancia | N inicio | "
+             "G (dos veces) guardar vigilancia | T/Y (dos veces) luz on/off")
 AVISO_MOVIDA = "La cámara se movió: las zonas ya no coinciden. P: volver a la posición de vigilancia"
-TECLAS_PTZ = "ijklnopgtu"
+TECLAS_PTZ = "ijklnopgtuy"
+CONFIRMAR_PTZ = {"g": "guardar esta posición como la de vigilancia",
+                 "t": "encender la luz o sirena", "y": "apagar la luz o sirena"}
 AYUDA = "A ajustar | 1 tamano real | F11 pantalla completa | M mosaico | Tab otra camara | Esc salir"
 
 
@@ -127,6 +130,7 @@ class Visor:
         self._doble_clic = False
         self._abierta = False
         self._aviso_ptz: tuple[str, float] = ("", 0.0)
+        self._confirmar, self._confirmar_hasta = "", 0.0
 
     # --- ventana ------------------------------------------------------------------------
     def abrir(self, ancho_imagen: int = 1280, alto_imagen: int = 720) -> None:
@@ -371,8 +375,19 @@ class Visor:
             "p": lambda: self._aviso("" if control.ir_a_vigilancia() else
                                      "No hay posición de vigilancia: movela y apretá G"),
             "g": lambda: (control.guardar_vigilancia(), self._aviso("Posición de vigilancia guardada")),
-            "t": lambda: control.luz(not control.luz_encendida),
+            "t": lambda: control.luz(True),
+            "y": lambda: control.luz(False),
         }
+        if letra in CONFIRMAR_PTZ:
+            # Acciones que cambian la cámara o prenden algo: hay que apretar la tecla dos veces.
+            if self._confirmar == letra and time.time() < self._confirmar_hasta:
+                self._confirmar = ""
+            else:
+                self._confirmar, self._confirmar_hasta = letra, time.time() + 4
+                self._aviso(f"Apretá {letra.upper()} otra vez para {CONFIRMAR_PTZ[letra]}")
+                return
+        else:
+            self._confirmar = ""
         self._ejecutar_ptz(acciones[letra])
 
 

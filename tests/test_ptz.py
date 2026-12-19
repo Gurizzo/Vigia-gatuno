@@ -136,7 +136,6 @@ def test_luz_con_rele_y_sin_rele():
     control.luz(True)
     assert "<tmd:LogicalState>active</tmd:LogicalState>" in cliente.cuerpos("SetRelayOutputState")[0]
     assert "relay1" in cliente.cuerpos("SetRelayOutputState")[0]
-    assert control.luz_encendida is True
     control.luz(False)
     assert "inactive" in cliente.cuerpos("SetRelayOutputState")[-1]
 
@@ -159,3 +158,34 @@ def test_teclas_ptz_en_el_visor_solo_si_la_camara_las_tiene():
     sin_ptz = Visor([], "prueba")
     sin_ptz.fuentes = [type("F", (), {"control": None})()]
     sin_ptz._tecla_ptz("i")                            # no pasa nada
+
+
+def test_xaddr_de_otro_host_se_descarta():
+    caps_ajenas = CAPS_CON_PTZ.replace(IP, "192.0.2.99")  # la cámara sugiere mandar a otro equipo
+    assert abrir(ClienteFalso(caps=caps_ajenas)) is None
+
+
+def test_los_tokens_de_la_camara_se_escapan_en_el_soap():
+    cliente = ClienteFalso(presets=[(PRESET_VIGILANCIA, "a&amp;b")])  # la cámara lo manda escapado en el XML
+    control = abrir(cliente)
+    control.ir_a_vigilancia()
+    assert "<tptz:PresetToken>a&amp;b</tptz:PresetToken>" in cliente.cuerpos("GotoPreset")[0]
+
+
+def test_luz_y_guardar_piden_dos_pulsaciones(monkeypatch):
+    cliente = ClienteFalso()
+    control = abrir(cliente)
+    visor = Visor([], "prueba")
+    visor.fuentes = [type("F", (), {"control": control})()]
+    visor.indice = 0
+    visor._tecla_ptz("t")                      # una sola vez: no prende nada
+    assert not cliente.cuerpos("SetRelayOutputState")
+    visor._tecla_ptz("g")                      # otra tecla cancela la espera
+    visor._tecla_ptz("t")
+    assert not cliente.cuerpos("SetRelayOutputState")
+    visor._tecla_ptz("t")                      # dos veces seguidas: recién ahora
+    assert "<tmd:LogicalState>active</tmd:LogicalState>" in cliente.cuerpos("SetRelayOutputState")[0]
+    visor._tecla_ptz("g")
+    assert not cliente.cuerpos("SetPreset")
+    visor._tecla_ptz("g")
+    assert cliente.cuerpos("SetPreset")

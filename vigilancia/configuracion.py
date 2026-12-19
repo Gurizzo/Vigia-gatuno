@@ -138,6 +138,11 @@ class CamaraDividida(Camara):
         return self.fisica
 
 
+def ids_de_vista(id_camara: str, parte: int) -> str:
+    """Id de una mitad. Con «_» (que generar_id nunca produce) no puede chocar con una cámara."""
+    return f"{id_camara}_{parte + 1}"
+
+
 def validar_camara(nombre: str, ip: str, puerto: str | int) -> list[str]:
     """Devuelve la lista de errores (vacía si todo está bien)."""
     errores = []
@@ -241,7 +246,7 @@ class Almacen:
         return camaras + ([desde_env] if desde_env else [])
 
     def vistas(self) -> list[Camara]:
-        """Lo que se vigila y se ve: cada cámara dividida son dos (`<id>-1`, `<id>-2`)."""
+        """Lo que se vigila y se ve: cada cámara dividida son dos (`<id>_1`, `<id>_2`)."""
         salida: list[Camara] = []
         for camara in self.listar():
             if camara.dividir not in ROTULOS:
@@ -249,7 +254,7 @@ class Almacen:
                 continue
             for parte, rotulo in enumerate(ROTULOS[camara.dividir]):
                 salida.append(CamaraDividida(
-                    id=f"{camara.id}-{parte + 1}", nombre=f"{camara.nombre} ({rotulo})",
+                    id=ids_de_vista(camara.id, parte), nombre=f"{camara.nombre} ({rotulo})",
                     ip=camara.ip, puerto=camara.puerto, usuario=camara.usuario, ruta=camara.ruta,
                     transporte=camara.transporte, vigilar=camara.vigilar, origen=camara.origen,
                     dividir=camara.dividir, fisica=camara.id, parte=parte))
@@ -270,14 +275,16 @@ class Almacen:
         raise KeyError(f"No hay ninguna cámara con id '{ident}'.")
 
     def nuevo_id(self, nombre: str) -> str:
-        return generar_id(nombre, {c.id for c in self.listar()})
+        # Las vistas de una cámara dividida también cuentan como ids en uso.
+        return generar_id(nombre, {c.id for c in self.vistas()})
 
     def guardar_camara(self, camara: Camara, clave: str | None = None) -> None:
         """Agrega o reemplaza la cámara. clave=None deja la clave guardada como estaba."""
         if camara.origen == "env":
             raise ValueError("La cámara del .env se edita en el archivo .env.")
-        camaras = [c for c in self._leer_camaras() if c.id != camara.id]
-        anterior = [c.id for c in self._leer_camaras()]
+        previas = self._leer_camaras()
+        camaras = [c for c in previas if c.id != camara.id]
+        anterior = [c.id for c in previas]
         if camara.id in anterior:
             camaras.insert(anterior.index(camara.id), camara)
         else:
@@ -285,14 +292,31 @@ class Almacen:
         self._escribir_camaras(camaras)
         if clave is not None:
             guardar_secreto(f"camara:{camara.id}", clave)
+        # Si dejó de estar dividida (o cambió la división), las zonas y alarmas de las
+        # mitades viejas no sirven para la nueva imagen: se borran.
+        for previa in previas:
+            if previa.id == camara.id and previa.dividir != camara.dividir and previa.dividir in ROTULOS:
+                self._quitar_vistas(previa.id, previa.dividir)
 
     def borrar_camara(self, id_camara: str) -> None:
-        self._escribir_camaras([c for c in self._leer_camaras() if c.id != id_camara])
+        previas = self._leer_camaras()
+        self._escribir_camaras([c for c in previas if c.id != id_camara])
         borrar_secreto(f"camara:{id_camara}")
         self.archivo_zonas(id_camara).unlink(missing_ok=True)
         # Que una cámara nueva con el mismo id no herede la alarma apagada.
         if id_camara in self.casa_sola().camaras_sin_alarma:
             self.cambiar_alarma_camara(id_camara, True)
+        for previa in previas:
+            if previa.id == id_camara and previa.dividir in ROTULOS:
+                self._quitar_vistas(id_camara, previa.dividir)
+
+    def _quitar_vistas(self, id_camara: str, dividir: str) -> None:
+        """Borra las zonas y la alarma de las dos mitades de una cámara."""
+        for parte in range(len(ROTULOS[dividir])):
+            vista = ids_de_vista(id_camara, parte)
+            self.archivo_zonas(vista).unlink(missing_ok=True)
+            if vista in self.casa_sola().camaras_sin_alarma:
+                self.cambiar_alarma_camara(vista, True)
 
     def clave(self, camara: Camara) -> str:
         if camara.origen == "env":

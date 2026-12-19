@@ -18,6 +18,8 @@ Formato: una sección por versión, la más nueva arriba. Fechas en dd/mm/aaaa.
 - **Controles PTZ por ONVIF** en el visor (mover, zoom, volver a la posición de vigilancia,
   guardarla, inicio y luz o sirena si hay relé). Aviso cuando la cámara se movió y las zonas ya no
   coinciden. Todo opcional: una cámara sin PTZ no muestra nada.
+  «G», «T» e «Y» piden dos pulsaciones. El PTZ sólo acepta direcciones de la propia cámara.
+- Quitar la división de una cámara, o borrarla, borra las zonas y la alarma de sus mitades.
 
 ## 1.3.0 (14/12/2026)
 

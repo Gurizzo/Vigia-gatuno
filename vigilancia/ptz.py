@@ -12,7 +12,9 @@ import time
 import xml.etree.ElementTree as ET
 from typing import Callable
 
-from .descubrimiento import ErrorOnvif, llamar_onvif
+from urllib.parse import urlsplit
+
+from .descubrimiento import ErrorOnvif, _escapar, llamar_onvif
 
 PRESET_VIGILANCIA = "Vigilancia gatuno"  # la posición en la que las zonas coinciden con la imagen
 VELOCIDAD = 0.5                          # 0 a 1, un toque de tecla mueve un poco
@@ -30,12 +32,15 @@ def _todos(raiz: ET.Element, nombre: str) -> list[ET.Element]:
     return [e for e in raiz.iter() if _local(e) == nombre]
 
 
-def _xaddr(raiz: ET.Element, seccion: str) -> str:
-    """Dirección de un servicio dentro de GetCapabilities (por ejemplo «PTZ» o «DeviceIO»)."""
+def _xaddr(raiz: ET.Element, seccion: str, ip: str) -> str:
+    """Dirección de un servicio dentro de GetCapabilities («PTZ», «DeviceIO»...). Sólo se acepta
+    si apunta a la propia cámara: una respuesta que mande a otro host se descarta."""
     for bloque in _todos(raiz, seccion):
         for hijo in bloque:
             if _local(hijo) == "XAddr" and hijo.text:
-                return hijo.text.strip()
+                direccion = hijo.text.strip()
+                if urlsplit(direccion).hostname == ip:
+                    return direccion
     return ""
 
 
@@ -53,7 +58,6 @@ class ControlPTZ:
         self.token = token          # perfil de video de la cámara (el mismo que se vigila)
         self.reloj = reloj
         self.movida = False         # la cámara se movió desde la posición de vigilancia
-        self.luz_encendida = False
         self._parar_en = 0.0
 
     @classmethod
@@ -67,11 +71,11 @@ class ControlPTZ:
         try:
             caps = enviar(dispositivo, "<tds:GetCapabilities><tds:Category>All</tds:Category>"
                                        "</tds:GetCapabilities>")
-            url_ptz = _xaddr(caps, "PTZ")
+            url_ptz = _xaddr(caps, "PTZ", ip)
             if not url_ptz:
                 return None
-            url_io = _xaddr(caps, "DeviceIO")
-            media = _xaddr(caps, "Media") or dispositivo
+            url_io = _xaddr(caps, "DeviceIO", ip)
+            media = _xaddr(caps, "Media", ip) or dispositivo
             perfiles = _todos(enviar(media, "<trt:GetProfiles/>"), "Profiles")
             token = perfiles[0].get("token", "") if perfiles else ""
             if not token:
@@ -84,7 +88,8 @@ class ControlPTZ:
     # --- movimiento -----------------------------------------------------------------------------
     def _cuerpo(self, accion: str, contenido: str = "") -> str:
         return (f'<tptz:{accion} xmlns:tptz="{NS_PTZ}" xmlns:tt="http://www.onvif.org/ver10/schema">'
-                f"<tptz:ProfileToken>{self.token}</tptz:ProfileToken>{contenido}</tptz:{accion}>")
+                f"<tptz:ProfileToken>{_escapar(self.token)}</tptz:ProfileToken>"
+                f"{contenido}</tptz:{accion}>")
 
     def mover(self, x: float = 0.0, y: float = 0.0, zoom: float = 0.0) -> None:
         """Velocidades entre -1 y 1 (x: izquierda/derecha, y: abajo/arriba, zoom: - / +)."""
@@ -117,7 +122,7 @@ class ControlPTZ:
 
     def ir_a_preset(self, token: str) -> None:
         self.enviar(self.url_ptz, self._cuerpo(
-            "GotoPreset", f"<tptz:PresetToken>{token}</tptz:PresetToken>"))
+            "GotoPreset", f"<tptz:PresetToken>{_escapar(token)}</tptz:PresetToken>"))
 
     def ir_a_vigilancia(self) -> bool:
         """Vuelve a la posición de vigilancia. False si todavía no se guardó."""
@@ -132,7 +137,7 @@ class ControlPTZ:
         """Guarda la posición actual como la de vigilancia (la que usan las zonas)."""
         token = self.presets().get(PRESET_VIGILANCIA, "")
         contenido = (f"<tptz:PresetName>{PRESET_VIGILANCIA}</tptz:PresetName>"
-                     + (f"<tptz:PresetToken>{token}</tptz:PresetToken>" if token else ""))
+                     + (f"<tptz:PresetToken>{_escapar(token)}</tptz:PresetToken>" if token else ""))
         self.enviar(self.url_ptz, self._cuerpo("SetPreset", contenido))
         self.movida = False
 
@@ -154,10 +159,9 @@ class ControlPTZ:
             raise ErrorOnvif("La cámara no tiene salida de luz o sirena.")
         estado = "active" if encender else "inactive"
         self.enviar(self.url_io, (f'<tmd:SetRelayOutputState xmlns:tmd="{NS_IO}">'
-                                  f"<tmd:RelayOutputToken>{salidas[0]}</tmd:RelayOutputToken>"
+                                  f"<tmd:RelayOutputToken>{_escapar(salidas[0])}</tmd:RelayOutputToken>"
                                   f"<tmd:LogicalState>{estado}</tmd:LogicalState>"
                                   "</tmd:SetRelayOutputState>"))
-        self.luz_encendida = encender
 
 
 def _texto(elemento: ET.Element) -> str:

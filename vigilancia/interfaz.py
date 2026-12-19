@@ -37,7 +37,8 @@ from .division import MODOS_DIVISION, ROTULOS
 from .porton import FOTOS_LLEGADA, SENSIBILIDADES
 from .vista import limitar_a_area
 from .configuracion import (CONGELADO, RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen,
-                            AjustesIlegibles, Camara, cargar_configuracion, validar_camara)
+                            AjustesIlegibles, Camara, cargar_configuracion, ids_de_vista,
+                            validar_camara)
 
 SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 AYUDA_TELEGRAM = (
@@ -121,7 +122,7 @@ def _ids_vistas(id_camara: str, dividir: str) -> list[str]:
     """Ids con los que se ve una cámara: el suyo, o los de sus dos mitades."""
     if dividir not in ROTULOS:
         return [id_camara]
-    return [f"{id_camara}-1", f"{id_camara}-2"]
+    return [ids_de_vista(id_camara, 0), ids_de_vista(id_camara, 1)]
 
 
 class DialogoCamara(tk.Toplevel):
