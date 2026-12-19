@@ -2,6 +2,19 @@
 
 Formato: una sección por versión, la más nueva arriba. Fechas en dd/mm/aaaa.
 
+## Sin publicar
+
+- **Al actualizar, el aviso de llegada pasa a mandar la foto entera.** Para volver al
+  comportamiento anterior, elegí «riel» en «Foto del aviso» (ajustes del portón).
+
+- **Cierre del visor sin cartel de error**: al cerrar la ventana con la X, con Esc o al cerrarse
+  la app, OpenCV ya había destruido la ventana y el visor lanzaba `cv2.error`. Ahora sale limpio
+  y suelta las cámaras igual (`tests/test_visor.py`).
+- **Foto del aviso de llegada**: nueva opción «Foto del aviso» en «Aviso al llegar en auto».
+  **entera** (predeterminada) manda la imagen de la cámara de llegada para ver qué auto llegó;
+  **riel** manda sólo el recorte del riel, como antes. Por privacidad, la foto entera puede mostrar
+  la calle y queda en evidencias: ver el README.
+
 ## 1.3.0 (14/12/2026)
 
 - **Detección de gatos vistos desde arriba**: colores en el orden que espera el modelo (BGR),

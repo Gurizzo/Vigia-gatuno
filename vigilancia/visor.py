@@ -192,13 +192,19 @@ class Visor:
                 self.centro = (min(1, max(0, x / rect[2])), min(1, max(0, y / rect[3])))
 
     def cerrar(self) -> None:
-        if self.almacen and self.ultimo_rect:
-            self.almacen.guardar_ventana_visor(self.ultimo_rect)
-        if self._abierta:
-            cv2.destroyWindow(self.titulo)
+        try:
+            if self.almacen and self.ultimo_rect:
+                self.almacen.guardar_ventana_visor(self.ultimo_rect)
+            if self._abierta:
+                # Si la cerró la X, OpenCV ya la destruyó: destroyWindow lanzaría cv2.error.
+                try:
+                    cv2.destroyWindow(self.titulo)
+                except cv2.error:
+                    pass
+        finally:
             self._abierta = False
-        for fuente in self.fuentes:
-            fuente.al_cerrar()
+            for fuente in self.fuentes:
+                fuente.al_cerrar()
 
     # --- dibujo -------------------------------------------------------------------------
     def _dibujar_camara(self, fuente: Fuente, ancho: int, alto: int, chico: bool) -> np.ndarray:
@@ -263,11 +269,19 @@ class Visor:
         if not self._abierta:
             primera = next((f.imagen() for f in self.fuentes if f.imagen() is not None), None)
             self.abrir(*(primera.shape[1::-1] if primera is not None else (1280, 720)))
-        if cv2.getWindowProperty(self.titulo, cv2.WND_PROP_VISIBLE) < 1:
+        try:
+            visible = cv2.getWindowProperty(self.titulo, cv2.WND_PROP_VISIBLE)
+        except cv2.error:
+            return False  # la X ya destruyó la ventana: salir limpio, sin cartel
+        if visible < 1:
             return False
         self._vigilar_tamanio()
         rect = self._rect() or self.ultimo_rect
-        cv2.imshow(self.titulo, self._componer(rect[2], rect[3]))
+        imagen = self._componer(rect[2], rect[3])
+        try:
+            cv2.imshow(self.titulo, imagen)
+        except cv2.error:
+            return False  # se cerró entre dos cuadros
 
         if self._doble_clic:
             self._doble_clic, self._clic = False, None
@@ -335,6 +349,8 @@ def main() -> None:
             pass
     except KeyboardInterrupt:
         pass
+    except cv2.error as error:  # un error de OpenCV no esperado: al log, y se cierra limpio
+        print(f"Error de OpenCV en el visor: {error}", flush=True)
     finally:
         visor.cerrar()
         print("Visor cerrado.")

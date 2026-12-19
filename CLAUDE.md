@@ -256,9 +256,13 @@ afuera o deja de verse en el patio.
   `porton` y `casa_sola` con lectura y escritura atómica (`_escribir_ajustes`): guardar una no
   pisa la otra. `tests/test_porton_y_personas.py` carga una carpeta de datos como la deja
   `feat/porton-riel` (además se probó escribiéndola con el código real de esa rama).
-- **Privacidad del aviso de llegada** (auditoría del PR #14): la foto es sólo el recorte del riel.
-  Sin imagen del riel el aviso va **sin foto** (antes iba la imagen entera de la llegada, que puede
-  mostrar la calle, matrículas o peatones, y quedaba en `evidencias`). La ventana, la herramienta
+- **Foto del aviso de llegada** (`foto_llegada`, 19/12/2026): `entera` (predeterminada) manda la
+  imagen de la cámara de llegada para saber qué auto llegó (puede mostrar la calle y queda en
+  `evidencias`); `riel` manda sólo el recorte del riel y, sin imagen del riel, va **sin foto**.
+  Dibujar la llegada sobre la entrada propia, no sobre la calle.
+- **Cierre del visor**: OpenCV destruye la ventana cuando la cierra la X; después `getWindowProperty`,
+  `waitKeyEx` o `destroyWindow` lanzan `cv2.error`. El visor sale con `return False` y no vuelve a
+  destruir la ventana (probado en `tests/test_visor.py`). La ventana, la herramienta
   de zonas y el README piden dibujar la llegada sobre la entrada propia, no sobre la calle.
 - **`ajustes.yaml` nunca se pisa roto**: todas las escrituras pasan por `_modificar_ajustes`
   (relee en modo estricto justo antes, reintenta 5 veces y escribe con `_escribir_ajustes`, .tmp

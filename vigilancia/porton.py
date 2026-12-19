@@ -42,6 +42,9 @@ NOMBRES_VEHICULO = {"auto": "un auto", "moto": "una moto", "omnibus": "un ómnib
                     "camion": "un camión"}
 
 
+FOTOS_LLEGADA = ("entera", "riel")
+
+
 @dataclass
 class ParametrosPorton:
     """Lo que se elige en la ventana (y unos valores técnicos con su predeterminado)."""
@@ -51,6 +54,7 @@ class ParametrosPorton:
     segundos_llegada: float = 4.0       # quieto (o acercándose) este tiempo = llegó
     sensibilidad: str = "media"         # baja, media o alta (ver SENSIBILIDADES)
     minutos_entre_avisos: float = 5.0   # no repetir el aviso de llegada antes de esto
+    foto_llegada: str = "entera"        # «entera»: la imagen de la cámara de llegada; «riel»: el recorte
     # técnicos
     movimiento_maximo: float = 0.12     # fracción del ancho que puede moverse en esos segundos
     segundos_memoria_riel: float = 20.0  # un gato visto hace menos que esto sigue «en el riel»
@@ -69,6 +73,8 @@ class ParametrosPorton:
     def desde_dict(cls, datos: dict | None) -> "ParametrosPorton":
         datos = datos or {}
         conocidos = {k: v for k, v in datos.items() if k in cls.__dataclass_fields__}
+        if conocidos.get("foto_llegada") not in FOTOS_LLEGADA:
+            conocidos.pop("foto_llegada", None)  # valor desconocido o viejo: el predeterminado
         return cls(**conocidos)
 
 

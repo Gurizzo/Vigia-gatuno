@@ -436,6 +436,7 @@ class Almacen:
             "segundos_llegada": float(parametros.segundos_llegada),
             "sensibilidad": parametros.sensibilidad,
             "minutos_entre_avisos": float(parametros.minutos_entre_avisos),
+            "foto_llegada": parametros.foto_llegada,
         }))
 
     def guardar_telegram(self, chat_id: str, token: str | None) -> None:

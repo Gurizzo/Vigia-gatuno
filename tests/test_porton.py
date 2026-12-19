@@ -251,12 +251,12 @@ ZONAS_CAMARA = Zonas(patio=[(0.0, 0.6), (1.0, 0.6), (1.0, 1.0), (0.0, 1.0)],
                      riel=RIEL, llegada=LLEGADA_ZONA)
 
 
-def armar(camara_riel="patio"):
+def armar(camara_riel="patio", foto_llegada="entera"):
     reloj = Reloj()
     escena = Escena(reloj)
     avisos = []
     parametros = ParametrosPorton(activo=True, camara_riel=camara_riel, camara_llegada="patio",
-                                  segundos_llegada=4)
+                                  segundos_llegada=4, foto_llegada=foto_llegada)
     camaras = []
     for nombre in ("patio", "costado"):
         camaras.append(CamaraVigilada(
@@ -288,14 +288,14 @@ def llega(t):
 
 
 def test_motor_avisa_gato_en_el_riel_cuando_llega_un_auto():
-    motor, reloj, avisos, lectores = armar()
+    motor, reloj, avisos, lectores = armar(foto_llegada="riel")
     correr(motor, reloj, lectores, 5)                       # riel vacío, sin autos
     correr(motor, reloj, lectores, 15, gato=0.5, auto=llega)
     llegadas = [a for a in avisos if a[2] == LLEGADA]
     assert len(llegadas) == 1
     camara, texto, _tipo, foto = llegadas[0]
     assert camara == "patio" and "¡el gato está sobre el riel!" in texto
-    assert foto is not None and foto.shape[0] < 100           # la foto es el recorte del riel
+    assert foto is not None and foto.shape[0] < 100           # con «riel», la foto es el recorte
 
 
 def test_motor_avisa_riel_libre_y_no_avisa_auto_que_pasa():
@@ -318,15 +318,25 @@ def test_motor_con_gato_dudoso_no_dice_libre():
     assert "✅" not in textos[0]
 
 
+def test_foto_entera_es_la_imagen_de_la_llegada_y_es_el_predeterminado():
+    motor, reloj, avisos, lectores = armar()
+    correr(motor, reloj, lectores, 5)
+    correr(motor, reloj, lectores, 15, gato=0.5, auto=llega)
+    foto = next(a for a in avisos if a[2] == LLEGADA)[3]
+    assert foto is not None and foto.shape == (100, 200, 3)   # la imagen entera de la llegada
+    assert ParametrosPorton.desde_dict({}).foto_llegada == "entera"
+    assert ParametrosPorton.desde_dict({"foto_llegada": "otra"}).foto_llegada == "entera"
+
+
 def test_motor_con_la_camara_del_riel_caida_no_dice_libre():
-    motor, reloj, avisos, lectores = armar(camara_riel="costado")
+    motor, reloj, avisos, lectores = armar(camara_riel="costado", foto_llegada="riel")
     correr(motor, reloj, lectores, 5)
     correr(motor, reloj, lectores, 15, auto=llega, costado_cortado=True)
     llegadas = [a for a in avisos if a[2] == LLEGADA]
     assert len(llegadas) == 1
     _camara, texto, _tipo, foto = llegadas[0]
     assert "❓ no puedo confirmar" in texto and "no manda imagen" in texto
-    # Sin riel, sin foto: la imagen de la llegada puede mostrar la calle (privacidad).
+    # Con «riel» y sin riel, sin foto: la imagen de la llegada puede mostrar la calle (privacidad).
     assert foto is None
 
 
