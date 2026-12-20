@@ -9,8 +9,13 @@ Formato: una sección por versión, la más nueva arriba. Fechas en dd/mm/aaaa.
   «Volver a vigilancia» en la ventana principal y tecla `P` en el visor; aviso de que las zonas pueden no
   coincidir en la ventana y en la vista; pregunta al cerrar el visor con la cámara movida. Opción por cámara
   «PTZ: guardar la posición de vigilancia antes de mover la cámara» (sí por defecto).
-- **Al actualizar, el aviso de llegada pasa a mandar la foto entera.** Para volver al
-  comportamiento anterior, elegí «riel» en «Foto del aviso» (ajustes del portón).
+- **Al actualizar, el aviso de llegada pasa a mandar la foto entera.** Si ya lo tenías activo, la
+  ventana pregunta **una sola vez** si querés volver al recorte del riel (también se cambia después en
+  «Foto del aviso»).
+- **Retención de fotos (`dias_evidencias`) en `ajustes.yaml`.** Antes se leía de `config.yaml`, que la
+  instalación reemplaza al actualizar. Ahora `ajustes.yaml` (carpeta de datos) gana y `config.yaml` es el
+  valor de fábrica. **Si cambiaste `dias_evidencias` en `config.yaml`, volvé a ponerlo en `ajustes.yaml`
+  una vez.**
 - **Cierre del visor sin cartel de error**: al cerrar la ventana con la X, con Esc o al cerrarse
   la app, OpenCV ya había destruido la ventana y el visor lanzaba `cv2.error`. Ahora sale limpio
   y suelta las cámaras igual (`tests/test_visor.py`).
@@ -23,7 +28,7 @@ Formato: una sección por versión, la más nueva arriba. Fechas en dd/mm/aaaa.
 - **Controles PTZ por ONVIF** en el visor (mover, zoom, volver a la posición de vigilancia,
   guardarla, inicio y luz o sirena si hay relé). Aviso cuando la cámara se movió y las zonas ya no
   coinciden. Todo opcional: una cámara sin PTZ no muestra nada.
-  «G», «T» e «Y» piden dos pulsaciones. El PTZ sólo acepta direcciones de la propia cámara.
+  «G», «T», «Y» y «N» piden dos pulsaciones. El PTZ sólo acepta direcciones de la propia cámara.
 - Quitar la división de una cámara, o borrarla, borra las zonas y la alarma de sus mitades.
 
 ## 1.3.0 (14/12/2026)

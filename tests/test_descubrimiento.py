@@ -60,7 +60,7 @@ def camara_simulada(monkeypatch):
     """Simula una cámara ONVIF: responde según el pedido y guarda lo que se mandó."""
     enviados = []
 
-    def post(url, data, timeout, headers):
+    def post(url, data, timeout, headers, allow_redirects=True):
         cuerpo = data.decode()
         enviados.append((url, cuerpo))
         if "GetCapabilities" in cuerpo:

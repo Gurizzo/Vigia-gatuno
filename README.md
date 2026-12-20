@@ -391,7 +391,7 @@ la persona recuadrada y el texto `🚨 Persona en el patio (cámara X) dd/mm/aaa
 >   Telegram, que es un servicio de terceros: también ahí conviene borrarlas cuando ya no hagan
 >   falta.
 > - **Cuánto guardarlas:** sólo lo necesario. Se recomienda no más de 30 días: con
->   `dias_evidencias: 30` en `config.yaml` (sección `alertas`) la vigilancia borra sola las fotos
+>   `dias_evidencias: 30` en `ajustes.yaml` (carpeta de datos) la vigilancia borra sola las fotos
 >   más viejas al arrancar y una vez por hora. Por defecto (`0`) no borra nada; a mano, «Abrir
 >   evidencias» en la ventana y borrar las carpetas o fotos.
 > - **Cartel:** poné un cartel visible de «Zona videovigilada» en la entrada.
@@ -416,7 +416,8 @@ Si se compartió, en @BotFather `/revoke` genera uno nuevo.
 | Cámaras (sin contraseña), zonas, chat ID | `%APPDATA%\Vigilancia\` |
 | Ajustes de la ventana (aviso al llegar en auto, modo casa sola) | `%APPDATA%\Vigilancia\ajustes.yaml` |
 | Fotos de evidencia y capturas | `%APPDATA%\Vigilancia\evidencias\` y `capturas\` |
-| Parámetros (tiempo de ausencia, confianza…) | `config.yaml` del repo |
+| Parámetros (tiempo de ausencia, confianza…) | `config.yaml` (dentro de la app; se reemplaza al actualizar) |
+| Días de retención de fotos (`dias_evidencias`) | `%APPDATA%\Vigilancia\ajustes.yaml` |
 
 Nada de eso queda en la carpeta del repo. La contraseña nunca se muestra: en la ventana y en
 los registros la URL aparece como `password=***`.
@@ -523,7 +524,7 @@ saber qué auto llegó. Esa imagen puede mostrar la calle, matrículas o peatone
 `%APPDATA%\Vigilancia\evidencias`. Si no querés eso, elegí **Foto del aviso: riel** (sólo el recorte
 de tu patio; si la cámara del riel no tiene imagen, el aviso va sin foto). Dibujá la zona de llegada
 sobre tu entrada y no sobre la vía pública, y con la foto entera poné `dias_evidencias: 30` en
-`config.yaml` para que la vigilancia borre sola las fotos viejas (Ley 18.331 de protección de datos
+`ajustes.yaml` (carpeta de datos) para que la vigilancia borre sola las fotos viejas (Ley 18.331 de protección de datos
 personales).
 
 **Aviso de versión nueva:** lo único más que la app consulta por Internet es
@@ -539,7 +540,7 @@ error no pasa nada. En `%APPDATA%\Vigilancia\actualizaciones.json` queda sólo l
 usuario y la clave en un encabezado WS-Security con **digest** (la clave no viaja en texto plano en
 ese encabezado). Sin cifrado de transporte: por eso funciona **sólo dentro de tu red local**; no hay
 nube ni acceso desde afuera, y la app no abre puertos hacia Internet. Mantené la cámara en tu LAN y
-con una clave propia.
+con una clave propia. Las rutas RTSP de las cámaras XMEye llevan la clave en la URL, sin cifrar: también valen sólo dentro de tu red local.
 
 ## Licencias de terceros
 
@@ -551,6 +552,8 @@ La app las muestra en **Ayuda → Acerca de** (o el enlace «Acerca de» abajo a
   YOLOX-S del [OpenCV Model Zoo](https://github.com/opencv/opencv_zoo) (Megvii y OpenCV):
   Apache-2.0.
 - [OpenCV](https://opencv.org/): Apache-2.0.
+- [FFmpeg](https://ffmpeg.org/) (va dentro de las DLL de OpenCV, para leer el video de las
+  cámaras): LGPL-2.1. El texto completo está en `licencias/opencv-python/LICENSE-3RD-PARTY.txt`.
 - [NumPy](https://numpy.org/): BSD-3-Clause.
 - [PyYAML](https://github.com/yaml/pyyaml): MIT.
 - [python-dotenv](https://github.com/theskumar/python-dotenv): BSD-3-Clause.

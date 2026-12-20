@@ -70,7 +70,7 @@ def dibujar_evidencia_personas(camara: CamaraVigilada, imagen, personas):
 
 
 class LimpiezaEvidencias:
-    """Con `alertas.dias_evidencias` > 0, borra las fotos viejas al arrancar y cada hora."""
+    """Con `dias_evidencias` > 0 (ajustes.yaml o config.yaml), borra las fotos viejas al arrancar y cada hora."""
 
     def __init__(self, almacen: Almacen, dias: float) -> None:
         self.carpeta, self.dias, self.proxima = almacen.carpeta / "evidencias", dias, 0.0
@@ -295,7 +295,7 @@ def main() -> None:
                 print(f"Conectando con {lector.nombre}…", flush=True)
                 lector.iniciar()
             vigilar_camaras(motor, lectores, argumentos.mostrar, almacen,
-                            float(configuracion.alertas.get("dias_evidencias", 0) or 0))
+                            almacen.dias_evidencias(float(configuracion.alertas.get("dias_evidencias", 0) or 0)))
     except KeyboardInterrupt:
         pass
     finally:

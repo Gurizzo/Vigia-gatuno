@@ -101,8 +101,10 @@ TERCEROS = """Componentes de terceros incluidos en este ejecutable
   SHA-256: {sha_m}
 - Modelo YOLOX-S (archivo _internal/modelos/yolox_s.onnx, para la demo y de respaldo), del
   OpenCV Model Zoo: https://huggingface.co/opencv/object_detection_yolox
-  Licencia Apache-2.0 (texto completo en opencv-python/LICENSE.txt de esta carpeta).
+  Licencia Apache-2.0 (texto completo en opencv-python/LICENSE-3RD-PARTY.txt de esta carpeta).
   SHA-256: {sha_s}
+- FFmpeg (va dentro de las DLL de OpenCV, en _internal/cv2): licencia LGPL-2.1. Texto completo en
+  licencias/opencv-python/LICENSE-3RD-PARTY.txt. Fuente: https://ffmpeg.org/download.html
 - Foto "Chelsea" (_internal/vigilancia/recursos/gato_cc0.png), de los datos de ejemplo de
   scikit-image: CC0 1.0 (dominio público), de Stefan van der Walt.
   https://creativecommons.org/publicdomain/zero/1.0/

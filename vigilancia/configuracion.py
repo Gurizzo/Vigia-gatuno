@@ -65,6 +65,12 @@ class Configuracion:
         return ParametrosSeguimiento(**self.datos["seguimiento"])
 
 
+def falta_elegir_foto(ajustes: dict) -> bool:
+    """Aviso de llegada activo y sin «foto_llegada» guardada: viene de antes de la 1.4.0."""
+    porton = ajustes.get("porton")
+    return isinstance(porton, dict) and bool(porton.get("activo")) and "foto_llegada" not in porton
+
+
 def cargar_configuracion() -> Configuracion:
     with open(ARCHIVO_CONFIG, encoding="utf-8") as archivo:
         return Configuracion(yaml.safe_load(archivo))
@@ -441,6 +447,23 @@ class Almacen:
                     temporal.unlink(missing_ok=True)
                     raise
                 time.sleep(0.05)
+
+    # retención de evidencias y foto del aviso de llegada: ajustes.yaml gana sobre config.yaml,
+    # que la app instalada reemplaza al actualizar (queda en _internal).
+    def dias_evidencias(self, de_config: float = 0) -> float:
+        try:
+            return max(0.0, float(self._leer_ajustes().get("dias_evidencias", de_config) or 0))
+        except (TypeError, ValueError):
+            return float(de_config or 0)
+
+    def foto_llegada_sin_elegir(self) -> bool:
+        return falta_elegir_foto(self._leer_ajustes())
+
+    def elegir_foto_llegada(self, foto: str) -> None:
+        def cambio(ajustes: dict) -> None:
+            porton = ajustes.get("porton") if isinstance(ajustes.get("porton"), dict) else {}
+            ajustes["porton"] = {**porton, "foto_llegada": foto}
+        self._modificar_ajustes(cambio)
 
     # modo casa sola
     def casa_sola(self) -> ParametrosPersonas:

@@ -479,6 +479,7 @@ class VentanaPrincipal(tk.Tk):
         self.after(300, self._leer_salida)
         self.after(1000, self._refrescar_estados)
         self.after(3000, self._buscar_version_nueva)
+        self.after(2000, self._preguntar_foto_llegada)
         self.after(200, self._entrar_en_pantalla)  # ya ubicada por Windows
         if not self.almacen.listar():
             self._registrar("No hay cámaras todavía: tocá «Buscar cámaras…» para encontrarlas en la red.")
@@ -552,15 +553,29 @@ class VentanaPrincipal(tk.Tk):
         if not self.porton_llegada.get():
             self.porton_llegada.set(por_id.get(p.camara_llegada, unica))
 
+    def _preguntar_foto_llegada(self) -> None:
+        """Una sola vez: un aviso de llegada activo de antes de la 1.4.0 no tiene foto elegida."""
+        if not self.almacen.foto_llegada_sin_elegir():
+            return
+        riel = messagebox.askyesno(
+            "Foto del aviso de llegada",
+            "Desde la 1.4.0, la foto del aviso de llegada es la entera: muestra la imagen de la "
+            "cámara de llegada (puede mostrar la calle) y queda en evidencias.\n\n"
+            "¿Querés volver a mandar sólo el recorte del riel?\n\n"
+            "Sí: sólo el riel.  No: la entera.  Esta pregunta no se repite.", parent=self)
+        foto = "riel" if riel else "entera"
+        self.almacen.elegir_foto_llegada(foto)
+        self.porton_foto.set(foto)
+
     def _aviso_foto_entera(self) -> None:
         """La foto entera muestra la calle: sin días de retención, queda sin límite."""
         if self.porton_foto.get() != "entera":
             return
-        dias = float(cargar_configuracion().alertas.get("dias_evidencias", 0) or 0)
+        dias = self.almacen.dias_evidencias(float(cargar_configuracion().alertas.get("dias_evidencias", 0) or 0))
         if dias == 0:
             messagebox.showinfo("Vigilancia", "Con la foto entera, las fotos de la calle se guardan "
                                 "sin límite de tiempo. Conviene poner días de retención en "
-                                "config.yaml (alertas → dias_evidencias).", parent=self)
+                                "ajustes.yaml de la carpeta de datos (dias_evidencias).", parent=self)
 
     def _guardar_porton(self) -> None:
         try:

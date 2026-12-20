@@ -239,10 +239,12 @@ def llamar_onvif(url: str, cuerpo: str, usuario: str = "", clave: str = "",
              f'xmlns:tt="http://www.onvif.org/ver10/schema">'
              f'{encabezado_seguridad(usuario, clave)}<s:Body>{cuerpo}</s:Body></s:Envelope>')
     try:
-        respuesta = requests.post(url, data=sobre.encode(), timeout=segundos,
+        respuesta = requests.post(url, data=sobre.encode(), timeout=segundos, allow_redirects=False,
                                   headers={"Content-Type": "application/soap+xml; charset=utf-8"})
     except requests.RequestException as error:
         raise ErrorOnvif(f"No respondió ({type(error).__name__}).") from None
+    if 300 <= respuesta.status_code < 400:  # no se siguen redirecciones (podrían salir de la cámara)
+        raise ErrorOnvif(f"La cámara redirigió la petición (HTTP {respuesta.status_code}).")
     raiz = _leer_xml(respuesta.content)
     if raiz is None:
         raise ErrorOnvif(f"Respuesta inválida (HTTP {respuesta.status_code}).")
@@ -343,6 +345,8 @@ def obtener_url_stream(xaddr: str, usuario: str, clave: str) -> tuple[int, str, 
             xaddr, "<tds:GetCapabilities><tds:Category>Media</tds:Category></tds:GetCapabilities>",
             usuario, clave)) or xaddr
     except ErrorOnvif:
+        media = xaddr
+    if urlparse(media).hostname != urlparse(xaddr).hostname:  # Media tiene que ser la misma cámara
         media = xaddr
     perfiles = parsear_perfiles(llamar_onvif(media, "<trt:GetProfiles/>", usuario, clave))
     if not perfiles:

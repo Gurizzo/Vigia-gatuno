@@ -6,7 +6,9 @@
 ; - Desinstalar desde Configuración > Aplicaciones. Por defecto NO borra la configuración
 ;   (%APPDATA%\Vigilancia y las credenciales): pregunta, y sólo si la persona dice que sí
 ;   corre «VigiaGatuno.exe --borrar-configuracion». En modo silencioso no borra nada.
-; - Actualizar = instalar la versión nueva encima: la configuración queda igual.
+; - Actualizar = instalar la versión nueva encima: la configuración de la carpeta de datos queda
+;   igual. config.yaml viene dentro de la app y se reemplaza: lo que se cambie ahí se pierde
+;   (la retención de fotos va en ajustes.yaml, que sí queda).
 
 #ifndef Version
   #error Falta /DVersion=X.Y.Z (lo pasa armar_release.py)

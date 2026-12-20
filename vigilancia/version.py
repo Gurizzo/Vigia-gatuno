@@ -32,6 +32,8 @@ CREDITOS: tuple[Credito, ...] = (
             "https://github.com/Megvii-BaseDetection/YOLOX"),
     Credito("OpenCV", "lectura de las cámaras, imágenes y detector", "OpenCV team",
             "Apache-2.0", "https://opencv.org/"),
+    Credito("FFmpeg", "lectura del video de las cámaras (va dentro de las DLL de OpenCV)",
+            "FFmpeg developers", "LGPL-2.1", "https://ffmpeg.org/"),
     Credito("NumPy", "cálculo con imágenes", "NumPy Developers", "BSD-3-Clause",
             "https://numpy.org/"),
     Credito("PyYAML", "archivos de configuración", "Kirill Simonov e Ingy döt Net", "MIT",

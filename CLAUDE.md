@@ -99,13 +99,13 @@ afuera o deja de verse en el patio.
 
 ## Decisiones
 - **Cámara dual** (`dividir` en `camaras.yaml`): una sola conexión; las mitades son dos cámaras para el
-  motor y el visor. La cámara dual del usuario (XM535) entrega **un RTSP con las dos vistas apiladas**
+  motor y el visor. La cámara dual (XiongMai) entrega **un RTSP con las dos vistas apiladas**
   (perfil principal 2304×2592 = dos de 2304×1296), no dos canales. Sus zonas van por mitad.
 - **PTZ**: teclas I/J/K/L, U/O, P, G, N, T en el visor (no se usan las letras de la vista para PTZ).
 - **PTZ: posición de vigilancia**: antes del primer movimiento de la sesión se guarda como preset «Vigilancia gatuno»
   (`ControlPTZ.preparar`); si ya existe no se pisa, y si no se puede guardar el movimiento queda bloqueado. `P` y el
   botón «Volver a vigilancia» hacen Stop y después GotoPreset (el Stop va antes: uno después podría cancelar la vuelta).
-  La XM533 devuelve siempre 0 en `GetStatus`: no se usa para saber la posición, sólo el estado de la app (`movida`),
+  Una cámara XiongMai devuelve siempre 0 en `GetStatus`: no se usa para saber la posición, sólo el estado de la app (`movida`),
   que el visor deja en `estado/<id>-ptz.json` para la ventana principal.
 - **Ventana en Tkinter**: viene con Python y no abre puertos (una web local sí). La vigilancia
   corre en un proceso aparte, así no se traba la ventana.
@@ -123,7 +123,7 @@ afuera o deja de verse en el patio.
 - **Decodificación con 2 hilos** (`CAP_PROP_N_THREADS`): con los 16 por defecto cada flujo
   2304×1296 ocupaba ~405 MB; con 2, ~75 MB al mismo ritmo. La opción `threads` de
   `OPENCV_FFMPEG_CAPTURE_OPTIONS` no tiene efecto. Mediciones completas en el README («Rendimiento»).
-- La XM533 acepta sólo **2 conexiones simultáneas al flujo principal** (la tercera no abre).
+- Una cámara XiongMai acepta sólo **2 conexiones simultáneas al flujo principal** (la tercera no abre).
 - En OpenCV 5 un grosor de letra mayor también ensancha el texto: el borde de `texto_con_borde`
   se dibuja corriendo el mismo grosor unos píxeles.
 - **Contraseñas en el Administrador de credenciales** (`keyring`), nunca en archivos. La
@@ -136,7 +136,7 @@ afuera o deja de verse en el patio.
 - **Detector YOLOX (Apache-2.0)** y no Ultralytics (AGPL), para no atar la licencia del repo.
   Corre en el procesador (~60 ms por imagen); la PC no tiene placa NVIDIA.
 - Las coordenadas de las zonas son **normalizadas (0-1)**, así sirven para cualquier resolución.
-- Se usa el **flujo principal** (`stream=0`, 2304×1296 en la XM533) por defecto. Probado en la
+- Se usa el **flujo principal** (`stream=0`, 2304×1296 en la cámara de prueba) por defecto. Probado en la
   cámara real de noche: con el secundario (800×448) el gato daba 32 % de confianza (por debajo
   del umbral 0,35); con el principal, 77-79 %. Leerlo cuesta ~11 % de un núcleo. Por ONVIF se
   elige el perfil más grande de hasta 2560 de ancho.
@@ -151,7 +151,7 @@ afuera o deja de verse en el patio.
   de un cruce (no porque otro gato siga en el patio).
 - Con `--video` los avisos salen marcados "PRUEBA con video".
 - **Vista en vivo aparte del motor**: el visor muestra el flujo liviano (fluido, 10-11 fps en la
-  XM533) y dibuja lo que publica el motor, que sigue detectando sobre el principal. Así se
+  cámara de prueba) y dibuja lo que publica el motor, que sigue detectando sobre el principal. Así se
   abre y cierra sin cortar la vigilancia, y el mosaico no necesita un motor por celda.
 - El visor arma él mismo la imagen del tamaño exacto de la ventana (`WINDOW_FREERATIO` +
   bandas), así las zonas y recuadros se dibujan ya escalados. Cada segundo revisa que la
@@ -183,11 +183,14 @@ afuera o deja de verse en el patio.
   1.3.0». `VERSION` pasó a 1.4.0 el 20/12/2026 (PTZ: volver a vigilancia). **Release `v1.3.0` publicado el 14/12/2026** con dos archivos: `-setup.exe` (171,4 MB) y
   `-win64.zip` (191,8 MB); los dos llevan YOLOX-M y YOLOX-S. Comprobado contra el Release real:
   desde la 1.1.0 avisa (enlace al setup, al zip o a la página según la variante) y desde la 1.3.0 no.
+- **Retención y foto de llegada en `ajustes.yaml`** (1.4.0): `dias_evidencias` se lee de ahí y `config.yaml`
+  es sólo el valor de fábrica, porque el instalador reemplaza ese archivo al actualizar. Al actualizar,
+  con el aviso de llegada activo y sin `foto_llegada` guardada, la ventana pregunta una vez (`porton`).
 - `certifi` está fijado en `requirements.txt` (Dependabot lo actualiza) y figura en los créditos
   (MPL-2.0); `armar_release.py` copia su licencia a la carpeta `licencias`.
 
 ## Cámara
-- XiongMai (XMEye), placas XM533/XM535 (informan marca "H264"). RTSP en 554 con Digest,
+- XiongMai (XMEye), placas XiongMai (informan marca "H264"). RTSP en 554 con Digest,
   ONVIF en 8899 (GetDeviceInformation responde sin credenciales), XMEye en 34567.
 - La URL RTSP contiene la clave: nunca imprimirla. Para mostrar, `Camara.url_enmascarada()`;
   la salida de los procesos hijos pasa por `Almacen.enmascarar()`; los logs de OpenCV están
@@ -336,7 +339,7 @@ afuera o deja de verse en el patio.
 - Detección: medir con una persona real caminando por el patio (que el filtro de movimiento y el
   de clase no la tapen) y con autos en la llegada cortados entre los dos recortes del mosaico.
 - Modo casa sola: medir de día y de noche con una persona real en el patio.
-- `alertas.dias_evidencias` (0 = no borrar) borra las fotos de evidencia viejas al arrancar y cada
+- `dias_evidencias` (ajustes.yaml; si no está, config.yaml; 0 = no borrar) borra las fotos de evidencia viejas al arrancar y cada
   hora (`borrar_evidencias_viejas`); el README recomienda 30 días, el cartel y la Ley 18.331.
 - Aviso de llegada: medir con el gato real acostado en el riel, de día y de noche (hasta ahora
   sólo con el recorte pegado). Ver si los autos se detectan a través de las rejas del portón.
