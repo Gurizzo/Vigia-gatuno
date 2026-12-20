@@ -232,14 +232,15 @@ cámara a la vez, no en el mosaico):
 | `U` `O` | Zoom más y menos (si la cámara lo tiene) |
 | `P` | Volver a la posición de vigilancia |
 | `G` (dos veces) | Guardar la posición actual como la de vigilancia |
-| `N` | Ir a la posición de inicio |
+| `N` (dos veces) | Ir a la posición de inicio de la cámara (`GotoHomePosition`) |
 | `T` (dos veces) | Encender la luz o sirena (sólo si la cámara tiene una salida de relé por ONVIF) |
 | `Y` (dos veces) | Apagarla |
 
-`G`, `T` e `Y` piden dos pulsaciones seguidas (en 4 segundos) para no moverla o prender una alarma por accidente.
+`G`, `N`, `T` e `Y` piden dos pulsaciones seguidas (en 4 segundos) para no mover la cámara ni prender una alarma por accidente.
 
 - **Antes del primer movimiento de cada sesión** de visor, la app guarda la posición actual como la de
-  vigilancia (preset «Vigilancia gatuno» en la cámara). Si ya existe ese preset, no lo pisa. Si no se puede
+  vigilancia: crea el preset «Vigilancia gatuno» con `SetPreset` **sin token** (la cámara le asigna el número).
+  **Con firmware XM, la primera vez conviene comprobar** que aparezca «Vigilancia gatuno» en la lista de presets de la cámara. Si ya existe ese preset, no lo pisa. Si no se puede
   guardar, el movimiento queda bloqueado y el visor lo dice. Se desactiva por cámara en «Editar cámara»
   (casilla «PTZ: guardar la posición de vigilancia antes de mover la cámara»).
 - Cuando la cámara se mueve, el visor y la ventana principal avisan que **las zonas pueden no coincidir**.

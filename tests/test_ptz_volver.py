@@ -3,7 +3,7 @@
 Todo con el cliente ONVIF simulado de test_ptz.py y una carpeta temporal: ninguna cámara real."""
 from vigilancia.configuracion import Almacen, Camara
 from vigilancia.descubrimiento import ErrorOnvif
-from vigilancia.estado import leer_movida
+from vigilancia.estado import escribir_movida, leer_movida
 from vigilancia.ptz import MENSAJE_BLOQUEADO, PRESET_VIGILANCIA, ControlPTZ
 from vigilancia.visor import Fuente, Visor
 
@@ -136,3 +136,54 @@ def test_guardar_posicion_se_guarda_por_camara_y_por_defecto_es_si(tmp_path):
     assert Almacen(tmp_path, usar_env=False).obtener("patio").guardar_posicion is False
     almacen.guardar_camara(Camara("frente", "Frente", "192.0.2.11"), "")
     assert Almacen(tmp_path, usar_env=False).obtener("frente").guardar_posicion is True
+
+
+def test_n_pide_dos_pulsaciones_guarda_antes_y_queda_movida(tmp_path):
+    cliente = ClienteFalso(presets=[])
+    control = abrir(cliente)
+    almacen = Almacen(tmp_path, usar_env=False)
+    visor = Visor([Fuente("Patio", None, control=control, id_fisica="patio")], "prueba", almacen)
+
+    visor._tecla_ptz("n")                       # una sola vez: todavía no va a inicio
+    assert not cliente.cuerpos("GotoHomePosition")
+    visor._tecla_ptz("n")                       # dos veces: recién ahora
+    assert orden(cliente, "SetPreset") < orden(cliente, "GotoHomePosition")
+    assert control.movida is True
+
+
+def test_la_ventana_principal_puede_devolver_la_camara_a_vigilancia(tmp_path):
+    from vigilancia import visor as modulo_visor
+    cliente = ClienteFalso(presets=[(PRESET_VIGILANCIA, "7")])
+    control = abrir(cliente)
+    almacen = Almacen(tmp_path, usar_env=False)
+    visor = Visor([Fuente("Patio", None, control=control, id_fisica="patio")], "prueba", almacen)
+    control.mover(0.5)
+    visor._publicar_movidas()
+    assert leer_movida(almacen.archivo_ptz("patio")) is True
+
+    escribir_movida(almacen.archivo_ptz("patio"), False)   # lo hizo el botón de la ventana principal
+    visor._proxima_lectura_movida = 0.0
+    visor._sincronizar_movidas()
+    assert control.movida is False              # el visor deja de avisar
+    preguntas = []
+    visor.preguntar_al_cerrar(preguntar=lambda n: preguntas.append(n) or True)
+    assert preguntas == []                      # y no vuelve a preguntar al cerrar
+    assert modulo_visor.SEGUNDOS_ENTRE_LECTURAS_MOVIDA == 1.0
+
+
+def test_un_error_de_disco_no_corta_el_visor(tmp_path, monkeypatch):
+    from pathlib import Path
+    from vigilancia.estado import escribir_movida as escribir
+
+    def falla(self, *args, **kwargs):
+        raise OSError("disco lleno")
+    monkeypatch.setattr(Path, "write_text", falla)
+    assert escribir(tmp_path / "patio-ptz.json", True) is False   # no levanta OSError
+
+    cliente = ClienteFalso(presets=[(PRESET_VIGILANCIA, "7")])
+    control = abrir(cliente)
+    almacen = Almacen(tmp_path, usar_env=False)
+    visor = Visor([Fuente("Patio", None, control=control, id_fisica="patio")], "prueba", almacen)
+    control.mover(0.5)
+    visor._publicar_movidas()                   # sin excepción: se reintenta en la próxima vuelta
+    assert visor._movida_escrita.get("patio") is None

@@ -168,7 +168,9 @@ class ControlPTZ:
         self._lista = True
 
     def ir_a_inicio(self) -> None:
+        self.preparar()
         self.enviar(self.url_ptz, self._cuerpo("GotoHomePosition"))
+        self.movida = True          # la posición de inicio no es la de vigilancia
 
     # --- luz o sirena (relé) --------------------------------------------------------------------
     def salidas_de_relevo(self) -> list[str]:

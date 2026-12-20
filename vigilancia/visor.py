@@ -30,7 +30,7 @@ from .descubrimiento import ErrorOnvif
 from .division import lector_para
 from .dibujo import (ROJO, dibujar_detecciones_en_vista, dibujar_personas_en_vista,
                      dibujar_zonas_en_vista, sin_tildes, texto_con_borde)
-from .estado import EstadoMotor, escribir_movida, leer_estado, texto_gatos
+from .estado import EstadoMotor, escribir_movida, leer_estado, leer_movida, texto_gatos
 from .pantallas import (activar_dpi, area_de_trabajo, area_para_imagen, bordes_de_ventana,
                         maximizada)
 from .ptz import VELOCIDAD, ControlPTZ
@@ -45,7 +45,9 @@ AYUDA_PTZ = ("I/J/K/L mover | U/O zoom | P volver a vigilancia | N inicio | "
 AVISO_MOVIDA = "La cámara se movió: las zonas pueden no coincidir. P: volver a vigilancia"
 TECLAS_PTZ = "ijklnopgtuy"
 CONFIRMAR_PTZ = {"g": "guardar esta posición como la de vigilancia",
+                 "n": "ir a la posición de inicio",
                  "t": "encender la luz o sirena", "y": "apagar la luz o sirena"}
+SEGUNDOS_ENTRE_LECTURAS_MOVIDA = 1.0  # cada cuánto se relee si la ventana volvió a vigilancia
 AYUDA = "A ajustar | 1 tamano real | F11 pantalla completa | M mosaico | Tab otra camara | Esc salir"
 
 
@@ -351,6 +353,21 @@ class Visor:
         for fuente in self.fuentes:
             if fuente.control:
                 self._ejecutar_ptz(fuente.control.revisar_parada)
+        self._sincronizar_movidas()
+
+    def _sincronizar_movidas(self) -> None:
+        """Relee cada segundo el archivo: si el botón «Volver a vigilancia» de la ventana principal
+        dejó la cámara en vigilancia, el visor deja de avisar y no vuelve a preguntar."""
+        if time.time() < getattr(self, "_proxima_lectura_movida", 0.0):
+            return
+        self._proxima_lectura_movida = time.time() + SEGUNDOS_ENTRE_LECTURAS_MOVIDA
+        if self.almacen is None:
+            return
+        for fuente in self.fuentes:
+            if fuente.control is not None and fuente.control.movida and fuente.id_fisica:
+                if not leer_movida(self.almacen.archivo_ptz(fuente.id_fisica)):
+                    fuente.control.movida = False
+                    self._movida_escrita[fuente.id_fisica] = False
 
     def _ejecutar_ptz(self, accion) -> None:
         try:
@@ -367,8 +384,9 @@ class Visor:
             if fuente.control is None or not fuente.id_fisica:
                 continue
             if self._movida_escrita.get(fuente.id_fisica) != fuente.control.movida:
-                self._movida_escrita[fuente.id_fisica] = fuente.control.movida
-                escribir_movida(self.almacen.archivo_ptz(fuente.id_fisica), fuente.control.movida)
+                # Si el disco falla, se reintenta en la próxima vuelta; nunca corta el visor.
+                if escribir_movida(self.almacen.archivo_ptz(fuente.id_fisica), fuente.control.movida):
+                    self._movida_escrita[fuente.id_fisica] = fuente.control.movida
 
     def preguntar_al_cerrar(self, preguntar=None) -> None:
         """Si alguna cámara quedó fuera de vigilancia, pregunta si vuelve antes de cerrar."""
@@ -482,10 +500,13 @@ def main() -> None:
     except cv2.error as error:  # un error de OpenCV no esperado: al log, y se cierra limpio
         print(f"Error de OpenCV en el visor: {error}", flush=True)
     finally:
-        visor.preguntar_al_cerrar()
-        visor.cerrar()
-        for lector in compartidos.values():
-            lector.detener()
+        try:
+            visor.preguntar_al_cerrar()
+        finally:
+            # Pase lo que pase con la pregunta, siempre se cierra la ventana y se sueltan las cámaras.
+            visor.cerrar()
+            for lector in compartidos.values():
+                lector.detener()
         print("Visor cerrado.")
 
 
