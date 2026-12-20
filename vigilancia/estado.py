@@ -65,6 +65,19 @@ def escribir_estado(archivo: Path, estado: EstadoMotor) -> None:
         pass  # el visor justo lo está leyendo: se escribe en la próxima vuelta
 
 
+def escribir_movida(archivo: Path, movida: bool) -> None:
+    """Lo escribe el visor (que mueve la cámara); la ventana principal lo lee para avisar."""
+    archivo.parent.mkdir(parents=True, exist_ok=True)
+    archivo.write_text(json.dumps({"movida": bool(movida)}), encoding="utf-8")
+
+
+def leer_movida(archivo: Path) -> bool:
+    try:
+        return bool(json.loads(archivo.read_text(encoding="utf-8")).get("movida"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def leer_estado(archivo: Path) -> EstadoMotor | None:
     try:
         datos = json.loads(archivo.read_text(encoding="utf-8"))

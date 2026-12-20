@@ -30,7 +30,7 @@ from .descubrimiento import ErrorOnvif
 from .division import lector_para
 from .dibujo import (ROJO, dibujar_detecciones_en_vista, dibujar_personas_en_vista,
                      dibujar_zonas_en_vista, sin_tildes, texto_con_borde)
-from .estado import EstadoMotor, leer_estado, texto_gatos
+from .estado import EstadoMotor, escribir_movida, leer_estado, texto_gatos
 from .pantallas import (activar_dpi, area_de_trabajo, area_para_imagen, bordes_de_ventana,
                         maximizada)
 from .ptz import VELOCIDAD, ControlPTZ
@@ -42,7 +42,7 @@ TECLA_F11 = 0x7A0000
 FLECHA_IZQUIERDA, FLECHA_DERECHA = 0x250000, 0x270000
 AYUDA_PTZ = ("I/J/K/L mover | U/O zoom | P volver a vigilancia | N inicio | "
              "G (dos veces) guardar vigilancia | T/Y (dos veces) luz on/off")
-AVISO_MOVIDA = "La cámara se movió: las zonas ya no coinciden. P: volver a la posición de vigilancia"
+AVISO_MOVIDA = "La cámara se movió: las zonas pueden no coincidir. P: volver a vigilancia"
 TECLAS_PTZ = "ijklnopgtuy"
 CONFIRMAR_PTZ = {"g": "guardar esta posición como la de vigilancia",
                  "t": "encender la luz o sirena", "y": "apagar la luz o sirena"}
@@ -58,6 +58,7 @@ class Fuente:
     obtener_estado: Callable[[], EstadoMotor | None] = lambda: None
     al_cerrar: Callable[[], None] = lambda: None
     control: ControlPTZ | None = None   # PTZ de la cámara física (None si no tiene)
+    id_fisica: str = ""                 # id de la cámara física (para el aviso en la ventana)
     _momentos: deque = field(default_factory=lambda: deque(maxlen=60))
 
     def imagen(self) -> np.ndarray | None:
@@ -130,6 +131,7 @@ class Visor:
         self._doble_clic = False
         self._abierta = False
         self._aviso_ptz: tuple[str, float] = ("", 0.0)
+        self._movida_escrita: dict[str, bool] = {}
         self._confirmar, self._confirmar_hasta = "", 0.0
 
     # --- ventana ------------------------------------------------------------------------
@@ -355,6 +357,34 @@ class Visor:
             accion()
         except ErrorOnvif as error:
             self._aviso(f"PTZ: {error}")
+        self._publicar_movidas()
+
+    def _publicar_movidas(self) -> None:
+        """Deja en un archivo si cada cámara está fuera de vigilancia (la ventana principal lo muestra)."""
+        if self.almacen is None:
+            return
+        for fuente in self.fuentes:
+            if fuente.control is None or not fuente.id_fisica:
+                continue
+            if self._movida_escrita.get(fuente.id_fisica) != fuente.control.movida:
+                self._movida_escrita[fuente.id_fisica] = fuente.control.movida
+                escribir_movida(self.almacen.archivo_ptz(fuente.id_fisica), fuente.control.movida)
+
+    def preguntar_al_cerrar(self, preguntar=None) -> None:
+        """Si alguna cámara quedó fuera de vigilancia, pregunta si vuelve antes de cerrar."""
+        movidas = [f for f in self.fuentes if f.control is not None and f.control.movida]
+        if not movidas:
+            return
+        preguntar = preguntar or _preguntar_volver
+        if not preguntar([f.nombre for f in movidas]):
+            return
+        for fuente in movidas:
+            try:
+                if not fuente.control.ir_a_vigilancia():
+                    print(f"No hay posición de vigilancia guardada en «{fuente.nombre}».", flush=True)
+            except ErrorOnvif as error:
+                print(f"No se pudo volver a vigilancia de «{fuente.nombre}» ({error}).", flush=True)
+        self._publicar_movidas()
 
     def _aviso(self, texto: str) -> None:
         self._aviso_ptz = (sin_tildes(texto), time.time() + 4)
@@ -391,11 +421,25 @@ class Visor:
         self._ejecutar_ptz(acciones[letra])
 
 
+def _preguntar_volver(nombres: list[str]) -> bool:
+    """Pregunta antes de cerrar si vuelve a vigilancia (ventana chica de Tk, sin ventana principal)."""
+    from tkinter import Tk, messagebox
+    raiz = Tk()
+    raiz.withdraw()
+    try:
+        return messagebox.askyesno(
+            "Vigilancia", "La cámara quedó fuera de la posición de vigilancia y las zonas pueden "
+            "no coincidir.\n\n¿Volver a vigilancia antes de cerrar?", parent=raiz)
+    finally:
+        raiz.destroy()
+
+
 def _abrir_ptz(almacen: Almacen, camara) -> ControlPTZ | None:
     """PTZ por ONVIF de la cámara física. Si no tiene o no responde, la vista sigue sin PTZ."""
     fisica = almacen.obtener_fisica(camara)
     try:
-        return ControlPTZ.abrir(fisica.ip, fisica.usuario, almacen.clave(fisica))
+        return ControlPTZ.abrir(fisica.ip, fisica.usuario, almacen.clave(fisica),
+                                guardar_antes=fisica.guardar_posicion)
     except Exception as error:  # nunca tumbar la vista por el PTZ; sin detalles (credenciales)
         print(f"PTZ no disponible para «{fisica.nombre}» ({type(error).__name__}).", flush=True)
         return None
@@ -425,7 +469,8 @@ def main() -> None:
             controles[camara.id_credencial] = _abrir_ptz(almacen, camara)
         fuentes.append(Fuente(camara.nombre, lector, almacen.cargar_zonas(camara.id),
                               estado_desde_archivo(almacen, camara.id), lambda: None,
-                              control=controles[camara.id_credencial]))
+                              control=controles[camara.id_credencial],
+                              id_fisica=camara.id_credencial))
     print(f"Visor abierto ({len(fuentes)} cámara(s), calidad {argumentos.calidad}).")
     titulo = "Vigilancia - todas las camaras" if argumentos.todas else f"Vigilancia - {camaras[0].nombre}"
     visor = Visor(fuentes, titulo, almacen, mosaico=argumentos.todas)
@@ -437,6 +482,7 @@ def main() -> None:
     except cv2.error as error:  # un error de OpenCV no esperado: al log, y se cierra limpio
         print(f"Error de OpenCV en el visor: {error}", flush=True)
     finally:
+        visor.preguntar_al_cerrar()
         visor.cerrar()
         for lector in compartidos.values():
             lector.detener()
