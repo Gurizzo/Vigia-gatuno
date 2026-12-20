@@ -29,7 +29,8 @@ from .alertas import AvisoTelegram, armar_leyenda, guardar_evidencia, imagen_de_
 from .camara import capturar_una_imagen
 from .dibujo import dibujar_zonas
 from .descubrimiento import CamaraEncontrada, ErrorOnvif, buscar_camaras, obtener_url_stream
-from .estado import leer_estado, texto_gatos
+from .estado import escribir_movida, leer_estado, leer_movida, texto_gatos
+from .ptz import ControlPTZ
 from .pantallas import area_de_trabajo
 from .icono import identificar_proceso, poner_icono
 from .personas import CONTINUO, HORARIO, ParametrosPersonas, hora_valida
@@ -198,8 +199,12 @@ class DialogoCamara(tk.Toplevel):
             ttk.Checkbutton(marco, text=texto, variable=var).grid(row=12 + i, column=1, sticky="w")
             self.alarmas.append((clave, var))
 
+        self.guardar_posicion = tk.BooleanVar(value=c.guardar_posicion if c else True)
+        ttk.Checkbutton(marco, text="PTZ: guardar la posición de vigilancia antes de mover la cámara",
+                        variable=self.guardar_posicion).grid(row=14, column=1, sticky="w", pady=(6, 0))
+
         botones = ttk.Frame(marco)
-        botones.grid(row=14, column=0, columnspan=2, pady=(12, 0), sticky="e")
+        botones.grid(row=15, column=0, columnspan=2, pady=(12, 0), sticky="e")
         self.boton_onvif = ttk.Button(botones, text="Detectar ruta (ONVIF)", command=self._detectar_ruta)
         if s and s.onvif:
             self.boton_onvif.pack(side="left", padx=4)
@@ -208,7 +213,7 @@ class DialogoCamara(tk.Toplevel):
         ttk.Button(botones, text="Guardar", command=self._guardar).pack(side="left", padx=4)
         ttk.Button(botones, text="Cancelar", command=self.destroy).pack(side="left", padx=4)
         self.estado = ttk.Label(marco, text="")
-        self.estado.grid(row=15, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self.estado.grid(row=16, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.grab_set()
 
     def _cambio_tipo(self, _evento=None) -> None:
@@ -225,7 +230,7 @@ class DialogoCamara(tk.Toplevel):
         camara = Camara(id=id_camara, nombre=valores["nombre"], ip=valores["ip"],
                         puerto=int(valores["puerto"]), usuario=valores["usuario"],
                         ruta=valores["ruta"] or "/", vigilar=self.vigilar.get(),
-                        dividir=self.dividir.get())
+                        dividir=self.dividir.get(), guardar_posicion=self.guardar_posicion.get())
         clave = self.campos["clave"].get()  # sin strip: la clave puede tener espacios
         return camara, (clave if clave else None)
 
@@ -431,6 +436,7 @@ class VentanaPrincipal(tk.Tk):
         ttk.Button(fila2, text="■ Detener", command=self._detener).pack(side="left", padx=4)
         ttk.Button(fila2, text="Vigilar sí/no", command=self._alternar_vigilar).pack(side="left")
         ttk.Button(fila2, text="Ver en vivo", command=self._ver_en_vivo).pack(side="left", padx=(8, 0))
+        ttk.Button(fila2, text="Volver a vigilancia", command=self._volver_a_vigilancia).pack(side="left", padx=4)
         ttk.Button(fila2, text="Ver todas", command=self._ver_todas).pack(side="left", padx=4)
         ttk.Button(fila2, text="Abrir evidencias", command=self._abrir_evidencias).pack(side="right")
         ttk.Button(fila2, text="Probar con cámara simulada", command=self._demo).pack(side="right", padx=4)
@@ -662,7 +668,15 @@ class VentanaPrincipal(tk.Tk):
         return bool(self.vigilancia and self.vigilancia.activo)
 
     def _estado_de(self, id_camara: str) -> tuple[str, str]:
-        """(estado, gato) de una cámara, según lo que publica el proceso de vigilancia."""
+        """(estado, gato) de una cámara, y si el visor la dejó fuera de la posición de vigilancia."""
+        estado, gato = self._estado_base(id_camara)
+        fisica = self.almacen.obtener(id_camara).id_credencial
+        if leer_movida(self.almacen.archivo_ptz(fisica)):
+            aviso = "cámara movida: las zonas pueden no coincidir"
+            gato = f"{gato} · {aviso}" if gato else aviso
+        return estado, gato
+
+    def _estado_base(self, id_camara: str) -> tuple[str, str]:
         if not self.vigilando or id_camara not in self.vigiladas:
             return "Detenida", ""
         estado = leer_estado(self.almacen.archivo_estado(id_camara))
@@ -811,6 +825,30 @@ class VentanaPrincipal(tk.Tk):
         self._registrar(f"«{fisica.nombre}»: vigilar {'sí' if fisica.vigilar else 'no'}.")
         self._refrescar_lista()
         self._reiniciar_si_cambia()
+
+    def _volver_a_vigilancia(self) -> None:
+        """Va al preset de vigilancia de la cámara seleccionada (con su propia conexión ONVIF)."""
+        seleccion = self.lista.selection()
+        if not seleccion:
+            return
+        fisica = self.almacen.obtener_fisica(self.almacen.obtener(seleccion[0]))
+
+        def trabajo():
+            control = ControlPTZ.abrir(fisica.ip, fisica.usuario, self.almacen.clave(fisica),
+                                       guardar_antes=fisica.guardar_posicion)
+            if control is None:
+                raise ErrorOnvif("Esta cámara no tiene PTZ o no responde.")
+            if not control.ir_a_vigilancia():
+                raise ErrorOnvif("Todavía no hay posición de vigilancia guardada.")
+            escribir_movida(self.almacen.archivo_ptz(fisica.id), False)
+            return True
+
+        def al_terminar(_resultado, error):
+            if error:
+                motivo = str(error) if isinstance(error, ErrorOnvif) else type(error).__name__
+                messagebox.showwarning("Volver a vigilancia", motivo, parent=self)
+
+        en_segundo_plano(self, trabajo, al_terminar)
 
     def _ver_en_vivo(self) -> None:
         """Visor aparte: se puede abrir y cerrar sin cortar la vigilancia."""

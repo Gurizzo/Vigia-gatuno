@@ -110,6 +110,7 @@ class Camara:
     vigilar: bool = True  # entra en «Vigilar» (todas las marcadas, en un solo proceso)
     origen: str = field(default="app", compare=False)  # "app" o "env"
     dividir: str = "no"  # cámara dual: «arriba-abajo» o «izquierda-derecha» (ver division.py)
+    guardar_posicion: bool = True  # PTZ: guardar la posición de vigilancia antes del primer movimiento
 
     @property
     def id_credencial(self) -> str:
@@ -257,7 +258,8 @@ class Almacen:
                     id=ids_de_vista(camara.id, parte), nombre=f"{camara.nombre} ({rotulo})",
                     ip=camara.ip, puerto=camara.puerto, usuario=camara.usuario, ruta=camara.ruta,
                     transporte=camara.transporte, vigilar=camara.vigilar, origen=camara.origen,
-                    dividir=camara.dividir, fisica=camara.id, parte=parte))
+                    dividir=camara.dividir, guardar_posicion=camara.guardar_posicion,
+                    fisica=camara.id, parte=parte))
         return salida
 
     def obtener(self, id_camara: str) -> Camara:
@@ -330,6 +332,10 @@ class Almacen:
     def archivo_estado(self, id_camara: str) -> Path:
         """Lo que ve el motor (detecciones, lado del gato), para que lo dibuje el visor."""
         return self.carpeta / "estado" / f"{id_camara}.json"
+
+    def archivo_ptz(self, id_camara: str) -> Path:
+        """Si el visor movió la cámara fuera de la posición de vigilancia (la ventana lo muestra)."""
+        return self.carpeta / "estado" / f"{id_camara}-ptz.json"
 
     def enmascarar(self, texto: str, camara: Camara | None = None) -> str:
         secretos = [self.token_telegram()]

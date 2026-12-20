@@ -75,7 +75,7 @@ afuera o deja de verse en el patio.
   Las mitades son ids `<id>_1` y `<id>_2` (con «_», que `generar_id` nunca usa) (`Almacen.vistas()`, `CamaraDividida`; la clave es la de la física).
   Probado en `tests/test_division.py`.
 - `vigilancia/ptz.py`: `ControlPTZ`, control PTZ por ONVIF (mover, zoom, presets, inicio, relé luz/sirena).
-  Cliente inyectable (`enviar`), probado con uno simulado en `tests/test_ptz.py`. `abrir` devuelve None si no hay PTZ.
+  Cliente inyectable (`enviar`), probado con uno simulado en `tests/test_ptz.py` y `tests/test_ptz_volver.py`. `abrir` devuelve None si no hay PTZ.
 - `vigilancia/visor.py`: ventana de OpenCV de la vista en vivo (teclas, pantalla completa, mosaico, fps). La usan el proceso `vigilancia.visor`, `vigilancia --mostrar` y la demo.
 - `vigilancia/pantallas.py`: monitores de Windows por `ctypes` (área de trabajo, marco de la ventana, DPI por monitor).
 - `vigilancia/estado.py`: JSON por cámara en `%APPDATA%\Vigilancia\estado\` con lo que ve el motor (detecciones normalizadas, lado, último aviso), escrito de forma atómica; el visor lo lee.
@@ -102,6 +102,11 @@ afuera o deja de verse en el patio.
   motor y el visor. La cámara dual del usuario (XM535) entrega **un RTSP con las dos vistas apiladas**
   (perfil principal 2304×2592 = dos de 2304×1296), no dos canales. Sus zonas van por mitad.
 - **PTZ**: teclas I/J/K/L, U/O, P, G, N, T en el visor (no se usan las letras de la vista para PTZ).
+- **PTZ: posición de vigilancia**: antes del primer movimiento de la sesión se guarda como preset «Vigilancia gatuno»
+  (`ControlPTZ.preparar`); si ya existe no se pisa, y si no se puede guardar el movimiento queda bloqueado. `P` y el
+  botón «Volver a vigilancia» hacen Stop y después GotoPreset (el Stop va antes: uno después podría cancelar la vuelta).
+  La XM533 devuelve siempre 0 en `GetStatus`: no se usa para saber la posición, sólo el estado de la app (`movida`),
+  que el visor deja en `estado/<id>-ptz.json` para la ventana principal.
 - **Ventana en Tkinter**: viene con Python y no abre puertos (una web local sí). La vigilancia
   corre en un proceso aparte, así no se traba la ventana.
 - **Todas las cámaras en un solo proceso** (desde v1.1.0; antes, un proceso por cámara): un hilo

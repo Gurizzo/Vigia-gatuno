@@ -232,14 +232,22 @@ cámara a la vez, no en el mosaico):
 | `U` `O` | Zoom más y menos (si la cámara lo tiene) |
 | `P` | Volver a la posición de vigilancia |
 | `G` (dos veces) | Guardar la posición actual como la de vigilancia |
-| `N` | Ir a la posición de inicio |
+| `N` (dos veces) | Ir a la posición de inicio de la cámara (`GotoHomePosition`) |
 | `T` (dos veces) | Encender la luz o sirena (sólo si la cámara tiene una salida de relé por ONVIF) |
 | `Y` (dos veces) | Apagarla |
 
-`G`, `T` e `Y` piden dos pulsaciones seguidas (en 4 segundos) para no moverla o prender una alarma por accidente.
+`G`, `N`, `T` e `Y` piden dos pulsaciones seguidas (en 4 segundos) para no mover la cámara ni prender una alarma por accidente.
 
-- Cuando la cámara se mueve, el visor avisa en rojo que **las zonas ya no coinciden** con la imagen.
-  Con `P` vuelve a la posición de vigilancia (la que se guardó con `G`).
+- **Antes del primer movimiento de cada sesión** de visor, la app guarda la posición actual como la de
+  vigilancia: crea el preset «Vigilancia gatuno» con `SetPreset` **sin token** (la cámara le asigna el número).
+  **Con firmware XM, la primera vez conviene comprobar** que aparezca «Vigilancia gatuno» en la lista de presets de la cámara. Si ya existe ese preset, no lo pisa. Si no se puede
+  guardar, el movimiento queda bloqueado y el visor lo dice. Se desactiva por cámara en «Editar cámara»
+  (casilla «PTZ: guardar la posición de vigilancia antes de mover la cámara»).
+- Cuando la cámara se mueve, el visor y la ventana principal avisan que **las zonas pueden no coincidir**.
+  Con `P` vuelve a la posición de vigilancia (con un Stop antes, para cortar un movimiento en curso).
+  La ventana principal tiene el botón **«Volver a vigilancia»**. Al cerrar el visor con la cámara movida, pregunta si vuelve.
+- Algunas cámaras (como la XM533) no informan su posición: `GetStatus` devuelve siempre 0, así que la app
+  no puede saber la posición real y se basa en su propio estado (movida o no).
 - Si la cámara no tiene PTZ o no responde por ONVIF, el visor sigue igual, sin estas teclas.
 - Las credenciales son las mismas de la cámara (Administrador de credenciales) y no se muestran.
 

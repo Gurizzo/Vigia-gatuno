@@ -4,6 +4,11 @@ Formato: una sección por versión, la más nueva arriba. Fechas en dd/mm/aaaa.
 
 ## Sin publicar
 
+- **PTZ: volver a vigilancia.** Antes del primer movimiento de cada sesión se guarda la posición como
+  preset «Vigilancia gatuno» (sin pisar uno existente; si no se puede guardar, no se mueve). Nuevo botón
+  «Volver a vigilancia» en la ventana principal y tecla `P` en el visor; aviso de que las zonas pueden no
+  coincidir en la ventana y en la vista; pregunta al cerrar el visor con la cámara movida. Opción por cámara
+  «PTZ: guardar la posición de vigilancia antes de mover la cámara» (sí por defecto).
 - **Al actualizar, el aviso de llegada pasa a mandar la foto entera.** Para volver al
   comportamiento anterior, elegí «riel» en «Foto del aviso» (ajustes del portón).
 - **Cierre del visor sin cartel de error**: al cerrar la ventana con la X, con Esc o al cerrarse
