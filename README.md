@@ -208,6 +208,41 @@ posición.
 - Los recuadros que dibuja el visor son los del motor (unas 3 detecciones por segundo), así
   que pueden ir un poco atrás del video.
 
+### Cámara con dos vistas (dividir la imagen)
+
+Algunas cámaras duales muestran **dos vistas apiladas en el mismo video** (una arriba y otra
+abajo, o una al lado de la otra). En «Editar cámara», **Dividir la imagen** elige
+`arriba-abajo` o `izquierda-derecha`:
+
+- La cámara se conecta **una sola vez** y aparece como **dos cámaras** (`Nombre (arriba)` y
+  `Nombre (abajo)`), cada una con su nombre, sus zonas, su alarma de personas, su rol en el portón
+  y su vista en vivo.
+- Las zonas se dibujan **para cada mitad** (Dibujar zonas sobre la mitad que corresponda). Al
+  dividir una cámara que ya tenía zonas, esas zonas dejan de usarse: hay que dibujarlas de nuevo.
+- Las dos mitades comparten la clave y la conexión, y se vigilan o no juntas («Vigilar sí/no»).
+
+### Controles PTZ (mover la cámara)
+
+Si la cámara tiene movimiento (PTZ) por ONVIF, el visor la maneja con el teclado (sólo con una
+cámara a la vez, no en el mosaico):
+
+| Tecla | Qué hace |
+|---|---|
+| `I` `K` `J` `L` | Arriba, abajo, izquierda, derecha (un toque mueve un poco y frena solo) |
+| `U` `O` | Zoom más y menos (si la cámara lo tiene) |
+| `P` | Volver a la posición de vigilancia |
+| `G` (dos veces) | Guardar la posición actual como la de vigilancia |
+| `N` | Ir a la posición de inicio |
+| `T` (dos veces) | Encender la luz o sirena (sólo si la cámara tiene una salida de relé por ONVIF) |
+| `Y` (dos veces) | Apagarla |
+
+`G`, `T` e `Y` piden dos pulsaciones seguidas (en 4 segundos) para no moverla o prender una alarma por accidente.
+
+- Cuando la cámara se mueve, el visor avisa en rojo que **las zonas ya no coinciden** con la imagen.
+  Con `P` vuelve a la posición de vigilancia (la que se guardó con `G`).
+- Si la cámara no tiene PTZ o no responde por ONVIF, el visor sigue igual, sin estas teclas.
+- Las credenciales son las mismas de la cámara (Administrador de credenciales) y no se muestran.
+
 ### Rendimiento
 
 Medido el 11/12/2026, con YOLOX-S y 3 imágenes por segundo (lo que se usaba hasta la 1.1.0; con
@@ -491,6 +526,12 @@ Como en cualquier conexión, GitHub ve la dirección IP pública. Lo hace la ven
 nunca el proceso que vigila, así que no frena la vigilancia ni los avisos. Sin conexión o con un
 error no pasa nada. En `%APPDATA%\Vigilancia\actualizaciones.json` queda sólo la fecha de la
 última consulta y la versión a la que se le dijo «Ahora no».
+
+**ONVIF (PTZ, búsqueda y ruta del video):** la app habla con la cámara por **HTTP**, con el
+usuario y la clave en un encabezado WS-Security con **digest** (la clave no viaja en texto plano en
+ese encabezado). Sin cifrado de transporte: por eso funciona **sólo dentro de tu red local**; no hay
+nube ni acceso desde afuera, y la app no abre puertos hacia Internet. Mantené la cámara en tu LAN y
+con una clave propia.
 
 ## Licencias de terceros
 

@@ -30,6 +30,7 @@ from .comandos import EscuchaComandos
 from .estado import texto_gatos
 from .dibujo import (AMARILLO, ROJO, VERDE, dibujar_detecciones, dibujar_personas, dibujar_texto,
                      dibujar_zona_personas, dibujar_zonas, sin_tildes)
+from .division import lector_para
 from .motor import CamaraVigilada, MotorVarias
 from .porton import GATO, LIBRE, ParametrosPorton, VigiaPorton
 from .seguimiento import MonitorGato
@@ -265,16 +266,17 @@ def main() -> None:
     else:
         camaras = camaras_a_vigilar(almacen, argumentos.camara)
 
-    lectores = []
+    compartidos: dict = {}  # una conexión por cámara física, aunque tenga dos vistas
     vigiladas = []
     for camara in camaras:
         if argumentos.video:
             lector = CuadroSuelto()
         else:
-            lector = LectorCamara(almacen.url_rtsp(camara), camara.transporte, camara.nombre)
-            lectores.append(lector)
+            lector = lector_para(camara, compartidos, lambda c: LectorCamara(
+                almacen.url_rtsp(c), c.transporte, c.nombre))
         vigiladas.append(preparar_camara(camara, lector, configuracion, almacen, telegram,
                                          prueba=bool(argumentos.video)))
+    lectores = list(compartidos.values())
     porton = None if argumentos.video else preparar_porton(almacen.porton(), almacen, vigiladas)
     motor = MotorVarias(vigiladas, detector, configuracion.detector["imagenes_por_segundo"],
                         minutos_aviso_caida=configuracion.alertas.get("minutos_camara_caida", 5),
@@ -289,8 +291,8 @@ def main() -> None:
         if argumentos.video:
             vigilar_video(camaras[0], argumentos.video, motor, argumentos.mostrar, almacen)
         else:
-            for camara, lector in zip(camaras, lectores):
-                print(f"Conectando con '{camara.nombre}' ({camara.ip})…", flush=True)
+            for lector in lectores:
+                print(f"Conectando con {lector.nombre}…", flush=True)
                 lector.iniciar()
             vigilar_camaras(motor, lectores, argumentos.mostrar, almacen,
                             float(configuracion.alertas.get("dias_evidencias", 0) or 0))

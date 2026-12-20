@@ -33,10 +33,12 @@ from .estado import leer_estado, texto_gatos
 from .pantallas import area_de_trabajo
 from .icono import identificar_proceso, poner_icono
 from .personas import CONTINUO, HORARIO, ParametrosPersonas, hora_valida
+from .division import MODOS_DIVISION, ROTULOS
 from .porton import FOTOS_LLEGADA, SENSIBILIDADES
 from .vista import limitar_a_area
 from .configuracion import (CONGELADO, RAIZ, RUTA_XMEYE_PRINCIPAL, RUTAS_PREDEFINIDAS, Almacen,
-                            AjustesIlegibles, Camara, cargar_configuracion, validar_camara)
+                            AjustesIlegibles, Camara, cargar_configuracion, ids_de_vista,
+                            validar_camara)
 
 SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 AYUDA_TELEGRAM = (
@@ -116,6 +118,13 @@ class ProcesoMotor:
             self.proceso.terminate()
 
 
+def _ids_vistas(id_camara: str, dividir: str) -> list[str]:
+    """Ids con los que se ve una cámara: el suyo, o los de sus dos mitades."""
+    if dividir not in ROTULOS:
+        return [id_camara]
+    return [ids_de_vista(id_camara, 0), ids_de_vista(id_camara, 1)]
+
+
 class DialogoCamara(tk.Toplevel):
     """Formulario para agregar o editar una cámara."""
 
@@ -167,17 +176,30 @@ class DialogoCamara(tk.Toplevel):
         fila(7, "Ruta del video", "ruta", ruta_actual)
         ttk.Label(marco, text="{usuario} y {clave} se reemplazan solos; si no están, van en la URL.",
                   foreground="gray").grid(row=8, column=1, sticky="w")
+        self.dividir = tk.StringVar(value=c.dividir if c else "no")
+        ttk.Label(marco, text="Dividir la imagen").grid(row=9, column=0, sticky="w", pady=3)
+        ttk.Combobox(marco, textvariable=self.dividir, state="readonly", width=40,
+                     values=list(MODOS_DIVISION)).grid(row=9, column=1, sticky="we", pady=3)
+        ttk.Label(marco, text="«arriba-abajo» o «izquierda-derecha» para una cámara con dos vistas "
+                              "en la misma imagen: se vigilan y ven como dos cámaras.",
+                  foreground="gray", wraplength=360).grid(row=10, column=1, sticky="w")
         self.vigilar = tk.BooleanVar(value=c.vigilar if c else True)
         ttk.Checkbutton(marco, text="Vigilar esta cámara (entra en «▶ Vigilar»)",
-                        variable=self.vigilar).grid(row=9, column=1, sticky="w", pady=(6, 0))
-        # Se guarda con el modo casa sola (ajustes.yaml), así se toma sin reiniciar la vigilancia.
-        self.alarma_personas = tk.BooleanVar(
-            value=c is None or c.id not in self.almacen.casa_sola().camaras_sin_alarma)
-        ttk.Checkbutton(marco, text="Alarma de personas en esta cámara (con el modo casa sola)",
-                        variable=self.alarma_personas).grid(row=10, column=1, sticky="w")
+                        variable=self.vigilar).grid(row=11, column=1, sticky="w", pady=(6, 0))
+        # Alarma de personas por vista (una casilla por mitad si está dividida). Se guarda con el
+        # modo casa sola (ajustes.yaml), así se toma sin reiniciar la vigilancia.
+        self.alarmas = []  # (id de la vista, casilla)
+        ocultas = self.almacen.casa_sola().camaras_sin_alarma
+        for i, clave in enumerate(_ids_vistas(c.id if c else "nueva", self.dividir.get())):
+            texto = "Alarma de personas en esta cámara (con el modo casa sola)"
+            if self.dividir.get() != "no":
+                texto = f"Alarma de personas: {ROTULOS[self.dividir.get()][i]}"
+            var = tk.BooleanVar(value=clave not in ocultas)
+            ttk.Checkbutton(marco, text=texto, variable=var).grid(row=12 + i, column=1, sticky="w")
+            self.alarmas.append((clave, var))
 
         botones = ttk.Frame(marco)
-        botones.grid(row=11, column=0, columnspan=2, pady=(12, 0), sticky="e")
+        botones.grid(row=14, column=0, columnspan=2, pady=(12, 0), sticky="e")
         self.boton_onvif = ttk.Button(botones, text="Detectar ruta (ONVIF)", command=self._detectar_ruta)
         if s and s.onvif:
             self.boton_onvif.pack(side="left", padx=4)
@@ -186,7 +208,7 @@ class DialogoCamara(tk.Toplevel):
         ttk.Button(botones, text="Guardar", command=self._guardar).pack(side="left", padx=4)
         ttk.Button(botones, text="Cancelar", command=self.destroy).pack(side="left", padx=4)
         self.estado = ttk.Label(marco, text="")
-        self.estado.grid(row=12, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self.estado.grid(row=15, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.grab_set()
 
     def _cambio_tipo(self, _evento=None) -> None:
@@ -202,7 +224,8 @@ class DialogoCamara(tk.Toplevel):
         id_camara = self.camara.id if self.camara else self.almacen.nuevo_id(valores["nombre"])
         camara = Camara(id=id_camara, nombre=valores["nombre"], ip=valores["ip"],
                         puerto=int(valores["puerto"]), usuario=valores["usuario"],
-                        ruta=valores["ruta"] or "/", vigilar=self.vigilar.get())
+                        ruta=valores["ruta"] or "/", vigilar=self.vigilar.get(),
+                        dividir=self.dividir.get())
         clave = self.campos["clave"].get()  # sin strip: la clave puede tener espacios
         return camara, (clave if clave else None)
 
@@ -267,10 +290,16 @@ class DialogoCamara(tk.Toplevel):
         if clave is None and not self.camara:
             clave = ""  # cámara nueva sin clave
         self.almacen.guardar_camara(camara, clave)
-        if self.alarma_personas.get() != (camara.id not in self.almacen.casa_sola().camaras_sin_alarma):
-            self.almacen.cambiar_alarma_camara(camara.id, self.alarma_personas.get())
-            self.padre._registrar(f"Alarma de personas en «{camara.nombre}»: "
-                                  f"{'prendida' if self.alarma_personas.get() else 'apagada'}.")
+        ocultas = self.almacen.casa_sola().camaras_sin_alarma
+        nuevas = _ids_vistas(camara.id, camara.dividir)
+        for i, clave_vista in enumerate(nuevas):
+            # Si cambió la división, cada vista nueva toma la casilla de la misma posición.
+            casilla = self.alarmas[min(i, len(self.alarmas) - 1)][1] if self.alarmas else None
+            activa = casilla.get() if casilla else True
+            if activa != (clave_vista not in ocultas):
+                self.almacen.cambiar_alarma_camara(clave_vista, activa)
+                self.padre._registrar(f"Alarma de personas en «{camara.nombre}»: "
+                                      f"{'prendida' if activa else 'apagada'}.")
         self.guardada = True
         self.destroy()
 
@@ -505,7 +534,7 @@ class VentanaPrincipal(tk.Tk):
 
     def _opciones_porton(self) -> None:
         """Llena las listas de cámaras del aviso de llegada (nombre visible, id guardado)."""
-        self._nombres_camaras = {c.nombre: c.id for c in self.almacen.listar()}
+        self._nombres_camaras = {c.nombre: c.id for c in self.almacen.vistas()}
         nombres = list(self._nombres_camaras)
         self.combo_riel.config(values=nombres)
         self.combo_llegada.config(values=nombres)
@@ -658,7 +687,7 @@ class VentanaPrincipal(tk.Tk):
     def _refrescar_lista(self) -> None:
         seleccion = self.lista.selection()
         self.lista.delete(*self.lista.get_children())
-        for camara in self.almacen.listar():
+        for camara in self.almacen.vistas():
             zonas = "Sí" if self.almacen.tiene_zonas(camara.id) else "Faltan"
             nombre = camara.nombre + (" (.env)" if camara.origen == "env" else "")
             self.lista.insert("", "end", iid=camara.id, text=nombre,
@@ -693,7 +722,8 @@ class VentanaPrincipal(tk.Tk):
             messagebox.showinfo("Vigilancia", "Esta cámara viene del archivo .env: se edita ahí.",
                                 parent=self)
             return
-        dialogo = DialogoCamara(self, camara)
+        # Se edita la cámara física: las dos mitades de una dividida comparten IP y clave.
+        dialogo = DialogoCamara(self, self.almacen.obtener_fisica(camara))
         self.wait_window(dialogo)
         if dialogo.guardada:
             self._refrescar_lista()
@@ -703,9 +733,10 @@ class VentanaPrincipal(tk.Tk):
         camara = self._seleccionada()
         if not camara or camara.origen == "env":
             return
-        if messagebox.askyesno("Borrar cámara", f"¿Borrar «{camara.nombre}», su contraseña "
+        fisica = self.almacen.obtener_fisica(camara)
+        if messagebox.askyesno("Borrar cámara", f"¿Borrar «{fisica.nombre}», su contraseña "
                                "guardada y sus zonas?", parent=self):
-            self.almacen.borrar_camara(camara.id)
+            self.almacen.borrar_camara(fisica.id)
             self._refrescar_lista()
             self._reiniciar_si_cambia()
 
@@ -739,7 +770,7 @@ class VentanaPrincipal(tk.Tk):
                                           self.salida, "zonas")
 
     def _para_vigilar(self) -> list[Camara]:
-        return [c for c in self.almacen.listar() if c.vigilar and self.almacen.tiene_zonas(c.id)]
+        return [c for c in self.almacen.vistas() if c.vigilar and self.almacen.tiene_zonas(c.id)]
 
     def _vigilar(self) -> None:
         """Un solo proceso vigila todas las cámaras marcadas, con un solo detector."""
@@ -751,7 +782,7 @@ class VentanaPrincipal(tk.Tk):
             messagebox.showwarning("Vigilancia", "No hay cámaras para vigilar: marcá «Vigilar: Sí» y "
                                    "dibujá sus zonas.", parent=self)
             return
-        sin_zonas = [c.nombre for c in self.almacen.listar()
+        sin_zonas = [c.nombre for c in self.almacen.vistas()
                      if c.vigilar and not self.almacen.tiene_zonas(c.id)]
         if sin_zonas:
             self._registrar(f"Sin zonas, no se vigilan: {', '.join(sin_zonas)}.")
@@ -774,9 +805,10 @@ class VentanaPrincipal(tk.Tk):
         if camara.origen == "env":
             messagebox.showinfo("Vigilancia", "La cámara del .env siempre se vigila.", parent=self)
             return
-        camara.vigilar = not camara.vigilar
-        self.almacen.guardar_camara(camara)
-        self._registrar(f"«{camara.nombre}»: vigilar {'sí' if camara.vigilar else 'no'}.")
+        fisica = self.almacen.obtener_fisica(camara)  # las dos mitades se vigilan o no juntas
+        fisica.vigilar = not fisica.vigilar
+        self.almacen.guardar_camara(fisica)
+        self._registrar(f"«{fisica.nombre}»: vigilar {'sí' if fisica.vigilar else 'no'}.")
         self._refrescar_lista()
         self._reiniciar_si_cambia()
 

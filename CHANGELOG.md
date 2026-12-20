@@ -6,7 +6,6 @@ Formato: una sección por versión, la más nueva arriba. Fechas en dd/mm/aaaa.
 
 - **Al actualizar, el aviso de llegada pasa a mandar la foto entera.** Para volver al
   comportamiento anterior, elegí «riel» en «Foto del aviso» (ajustes del portón).
-
 - **Cierre del visor sin cartel de error**: al cerrar la ventana con la X, con Esc o al cerrarse
   la app, OpenCV ya había destruido la ventana y el visor lanzaba `cv2.error`. Ahora sale limpio
   y suelta las cámaras igual (`tests/test_visor.py`).
@@ -14,6 +13,13 @@ Formato: una sección por versión, la más nueva arriba. Fechas en dd/mm/aaaa.
   **entera** (predeterminada) manda la imagen de la cámara de llegada para ver qué auto llegó;
   **riel** manda sólo el recorte del riel, como antes. Por privacidad, la foto entera puede mostrar
   la calle y queda en evidencias: ver el README.
+- **Cámara dual**: «Dividir la imagen» (`arriba-abajo` o `izquierda-derecha`). Una conexión, dos
+  cámaras (cada una con sus zonas, alarma, rol en el portón y vista). Ver el README.
+- **Controles PTZ por ONVIF** en el visor (mover, zoom, volver a la posición de vigilancia,
+  guardarla, inicio y luz o sirena si hay relé). Aviso cuando la cámara se movió y las zonas ya no
+  coinciden. Todo opcional: una cámara sin PTZ no muestra nada.
+  «G», «T» e «Y» piden dos pulsaciones. El PTZ sólo acepta direcciones de la propia cámara.
+- Quitar la división de una cámara, o borrarla, borra las zonas y la alarma de sus mitades.
 
 ## 1.3.0 (14/12/2026)
 
