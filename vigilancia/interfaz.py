@@ -564,14 +564,22 @@ class VentanaPrincipal(tk.Tk):
             "¿Querés volver a mandar sólo el recorte del riel?\n\n"
             "Sí: sólo el riel.  No: la entera.  Esta pregunta no se repite.", parent=self)
         foto = "riel" if riel else "entera"
-        self.almacen.elegir_foto_llegada(foto)
+        try:
+            self.almacen.elegir_foto_llegada(foto)
+        except (AjustesIlegibles, OSError):  # la ventana sigue; lo elegido vale hasta cerrarla
+            messagebox.showwarning("Foto del aviso de llegada",
+                                   "No pude guardar tu respuesta en ajustes.yaml. Queda elegida "
+                                   "mientras esta ventana esté abierta; para guardarla, tocá "
+                                   "«Guardar» en el aviso al llegar en auto.", parent=self)
         self.porton_foto.set(foto)
+        if foto == "entera":
+            self._aviso_foto_entera()
 
     def _aviso_foto_entera(self) -> None:
         """La foto entera muestra la calle: sin días de retención, queda sin límite."""
         if self.porton_foto.get() != "entera":
             return
-        dias = self.almacen.dias_evidencias(float(cargar_configuracion().alertas.get("dias_evidencias", 0) or 0))
+        dias = self.almacen.dias_evidencias(cargar_configuracion().alertas.get("dias_evidencias", 0))
         if dias == 0:
             messagebox.showinfo("Vigilancia", "Con la foto entera, las fotos de la calle se guardan "
                                 "sin límite de tiempo. Conviene poner días de retención en "

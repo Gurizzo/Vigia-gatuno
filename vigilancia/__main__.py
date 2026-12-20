@@ -295,7 +295,7 @@ def main() -> None:
                 print(f"Conectando con {lector.nombre}…", flush=True)
                 lector.iniciar()
             vigilar_camaras(motor, lectores, argumentos.mostrar, almacen,
-                            almacen.dias_evidencias(float(configuracion.alertas.get("dias_evidencias", 0) or 0)))
+                            almacen.dias_evidencias(configuracion.alertas.get("dias_evidencias", 0)))
     except KeyboardInterrupt:
         pass
     finally:

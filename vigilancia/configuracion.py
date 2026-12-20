@@ -9,6 +9,7 @@ definir una cámara con un archivo .env en la raíz del repo (CAMARA_IP, CAMARA_
 from __future__ import annotations
 
 import ipaddress
+import math
 import os
 import re
 import sys
@@ -63,6 +64,16 @@ class Configuracion:
 
     def parametros_seguimiento(self) -> ParametrosSeguimiento:
         return ParametrosSeguimiento(**self.datos["seguimiento"])
+
+
+def dias_valido(valor) -> float | None:
+    """Días de retención válidos: 0 (no borrar) o un número de al menos 1. None si no sirve.
+    Los booleanos (true/on/yes), los textos, las listas, nan y los valores entre 0 y 1 no valen."""
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        return None
+    if not math.isfinite(valor) or valor < 0 or 0 < valor < 1:
+        return None
+    return float(valor)
 
 
 def falta_elegir_foto(ajustes: dict) -> bool:
@@ -450,11 +461,22 @@ class Almacen:
 
     # retención de evidencias y foto del aviso de llegada: ajustes.yaml gana sobre config.yaml,
     # que la app instalada reemplaza al actualizar (queda en _internal).
-    def dias_evidencias(self, de_config: float = 0) -> float:
+    def dias_evidencias(self, de_config=0) -> float:
+        """Días de retención (0 = no borrar). ajustes.yaml gana si tiene la clave; config.yaml sólo
+        cuando la clave falta. Ante la duda no se borra nada: un ajustes.yaml ilegible o un valor
+        inválido dan 0 y queda anotado en el registro."""
         try:
-            return max(0.0, float(self._leer_ajustes().get("dias_evidencias", de_config) or 0))
-        except (TypeError, ValueError):
-            return float(de_config or 0)
+            ajustes = self._leer_ajustes(estricto=True)
+        except AjustesIlegibles:
+            print("Retención de fotos: no se puede leer ajustes.yaml; no se borra nada.", flush=True)
+            return 0.0
+        valor = ajustes["dias_evidencias"] if "dias_evidencias" in ajustes else de_config
+        dias = dias_valido(valor)
+        if dias is None:
+            print(f"Retención de fotos: dias_evidencias = {valor!r} no es válido; no se borra nada.",
+                  flush=True)
+            return 0.0
+        return dias
 
     def foto_llegada_sin_elegir(self) -> bool:
         return falta_elegir_foto(self._leer_ajustes())

@@ -14,8 +14,10 @@ Formato: una sección por versión, la más nueva arriba. Fechas en dd/mm/aaaa.
   «Foto del aviso»).
 - **Retención de fotos (`dias_evidencias`) en `ajustes.yaml`.** Antes se leía de `config.yaml`, que la
   instalación reemplaza al actualizar. Ahora `ajustes.yaml` (carpeta de datos) gana y `config.yaml` es el
-  valor de fábrica. **Si cambiaste `dias_evidencias` en `config.yaml`, volvé a ponerlo en `ajustes.yaml`
-  una vez.**
+  valor de fábrica. Poné `dias_evidencias: 30` en `ajustes.yaml`, en una línea propia, sin sangría y fuera
+  de `alertas:`; se aplica al detener y volver a vigilar. **Si cambiaste `dias_evidencias` en
+  `config.yaml`, volvé a ponerlo en `ajustes.yaml` una vez.** Un valor inválido (`true`, `0.5`, texto,
+  negativo) o un `ajustes.yaml` que no se puede leer no borran nada.
 - **Cierre del visor sin cartel de error**: al cerrar la ventana con la X, con Esc o al cerrarse
   la app, OpenCV ya había destruido la ventana y el visor lanzaba `cv2.error`. Ahora sale limpio
   y suelta las cámaras igual (`tests/test_visor.py`).

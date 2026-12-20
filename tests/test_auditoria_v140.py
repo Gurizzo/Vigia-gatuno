@@ -19,9 +19,9 @@ def test_dias_en_ajustes_gana_sobre_config(tmp_path):
     assert Almacen(carpeta=tmp_path).dias_evidencias(0) == 30
 
 
-def test_dias_invalidos_en_ajustes_vuelven_al_de_config(tmp_path):
+def test_dias_invalidos_en_ajustes_no_borran_aunque_config_diga_7(tmp_path):
     (tmp_path / "ajustes.yaml").write_text("dias_evidencias: basura\n", encoding="utf-8")
-    assert Almacen(carpeta=tmp_path).dias_evidencias(7) == 7
+    assert Almacen(carpeta=tmp_path).dias_evidencias(7) == 0
 
 
 def test_dias_negativos_se_toman_como_cero(tmp_path):
@@ -104,3 +104,34 @@ def test_media_del_mismo_host_si_se_usa(monkeypatch):
     llamadas = _preparar_onvif(monkeypatch, "http://10.0.0.5:8899/onvif/media")
     d.obtener_url_stream(XADDR, "u", "c")
     assert llamadas[1] == "http://10.0.0.5:8899/onvif/media"
+
+
+# La movida guardada llega al control al abrir el visor (si no se lee, el aviso se pierde).
+def test_abrir_ptz_pasa_la_cámara_movida_guardada(monkeypatch, tmp_path):
+    from vigilancia import visor
+    from vigilancia.estado import escribir_movida
+
+    archivo = tmp_path / "ptz.json"
+    escribir_movida(archivo, True)
+    capturado = {}
+
+    def falso_abrir(ip, usuario, clave, **kwargs):
+        capturado.update(kwargs)
+        return None
+
+    class Fisica:
+        ip, usuario, nombre, id, guardar_posicion = "10.0.0.5", "u", "Patio", "cam-1", True
+
+    class AlmacenFalso:
+        def obtener_fisica(self, camara):
+            return Fisica()
+
+        def clave(self, fisica):
+            return "x"
+
+        def archivo_ptz(self, id_fisica):
+            return archivo
+
+    monkeypatch.setattr(visor.ControlPTZ, "abrir", falso_abrir)
+    visor._abrir_ptz(AlmacenFalso(), None)
+    assert capturado["movida"] is True

@@ -390,9 +390,10 @@ la persona recuadrada y el texto `🚨 Persona en el patio (cámara X) dd/mm/aaa
 > - **Dónde quedan las fotos:** en tu PC (`%APPDATA%\Vigilancia\evidencias`) y en tu chat de
 >   Telegram, que es un servicio de terceros: también ahí conviene borrarlas cuando ya no hagan
 >   falta.
-> - **Cuánto guardarlas:** sólo lo necesario. Se recomienda no más de 30 días: con
->   `dias_evidencias: 30` en `ajustes.yaml` (carpeta de datos) la vigilancia borra sola las fotos
->   más viejas al arrancar y una vez por hora. Por defecto (`0`) no borra nada; a mano, «Abrir
+> - **Cuánto guardarlas:** sólo lo necesario. Se recomienda no más de 30 días. Poné
+>   `dias_evidencias: 30` en `ajustes.yaml` (carpeta de datos), en una línea propia, sin sangría y fuera de `alertas:`. Se aplica al detener y volver a vigilar (la vigilancia borra sola las fotos más viejas al
+>   arrancar y una vez por hora). Por defecto (`0`) no borra nada; un valor inválido (texto,
+>   `true`, `0.5`, negativo) tampoco borra nada y queda anotado en el registro. A mano, «Abrir
 >   evidencias» en la ventana y borrar las carpetas o fotos.
 > - **Cartel:** poné un cartel visible de «Zona videovigilada» en la entrada.
 
@@ -417,7 +418,7 @@ Si se compartió, en @BotFather `/revoke` genera uno nuevo.
 | Ajustes de la ventana (aviso al llegar en auto, modo casa sola) | `%APPDATA%\Vigilancia\ajustes.yaml` |
 | Fotos de evidencia y capturas | `%APPDATA%\Vigilancia\evidencias\` y `capturas\` |
 | Parámetros (tiempo de ausencia, confianza…) | `config.yaml` (dentro de la app; se reemplaza al actualizar) |
-| Días de retención de fotos (`dias_evidencias`) | `%APPDATA%\Vigilancia\ajustes.yaml` |
+| Días de retención de fotos (`dias_evidencias`) | `%APPDATA%\Vigilancia\ajustes.yaml`, en una línea propia fuera de `alertas:` |
 
 Nada de eso queda en la carpeta del repo. La contraseña nunca se muestra: en la ventana y en
 los registros la URL aparece como `password=***`.
@@ -523,8 +524,7 @@ matrículas. Por defecto la foto del aviso es la **imagen entera de la cámara d
 saber qué auto llegó. Esa imagen puede mostrar la calle, matrículas o peatones, y queda guardada en
 `%APPDATA%\Vigilancia\evidencias`. Si no querés eso, elegí **Foto del aviso: riel** (sólo el recorte
 de tu patio; si la cámara del riel no tiene imagen, el aviso va sin foto). Dibujá la zona de llegada
-sobre tu entrada y no sobre la vía pública, y con la foto entera poné `dias_evidencias: 30` en
-`ajustes.yaml` (carpeta de datos) para que la vigilancia borre sola las fotos viejas (Ley 18.331 de protección de datos
+sobre tu entrada y no sobre la vía pública, y con la foto entera poné `dias_evidencias: 30` en `ajustes.yaml` (carpeta de datos), en una línea propia, sin sangría y fuera de `alertas:`. Se aplica al detener y volver a vigilar para que la vigilancia borre sola las fotos viejas (Ley 18.331 de protección de datos
 personales).
 
 **Aviso de versión nueva:** lo único más que la app consulta por Internet es
