@@ -2,7 +2,7 @@
 
 Formato: una sección por versión, la más nueva arriba. Fechas en dd/mm/aaaa.
 
-## Sin publicar
+## 1.4.0 (20/12/2026)
 
 - **PTZ: volver a vigilancia.** Antes del primer movimiento de cada sesión se guarda la posición como
   preset «Vigilancia gatuno» (sin pisar uno existente; si no se puede guardar, no se mueve). Nuevo botón

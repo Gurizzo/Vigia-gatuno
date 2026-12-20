@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 NOMBRE_APP = "Vigía gatuno"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 AUTOR = "Gurizzo"
 URL_PORTFOLIO = "https://gurizzo.github.io/Portfolio/"
 URL_REPO = "https://github.com/Gurizzo/Vigia-gatuno"

@@ -38,11 +38,11 @@ cuando hace un rato que no se lo ve.
 *Escenas inventadas (dibujadas con OpenCV). Los gatos son una foto CC0 y el gato del autor
 (recortado, sin fondo): la demo no muestra ninguna cámara real.*
 
-**Descarga para Windows (64 bits)**, desde la v1.3.0 ([todos los Releases](../../releases)). Las
+**Descarga para Windows (64 bits)**, desde la v1.4.0 ([todos los Releases](../../releases)). Las
 dos traen un ejecutable autocontenido: **no hace falta instalar Python**.
 
 - **Instalador (lo más cómodo):**
-  [`VigiaGatuno-v1.3.0-setup.exe`](https://github.com/Gurizzo/Vigia-gatuno/releases/latest/download/VigiaGatuno-v1.3.0-setup.exe).
+  [`VigiaGatuno-v1.4.0-setup.exe`](https://github.com/Gurizzo/Vigia-gatuno/releases/latest/download/VigiaGatuno-v1.4.0-setup.exe).
   Se instala **sin permisos de administrador**, en la carpeta del usuario
   (`%LOCALAPPDATA%\Programs\Vigia gatuno`), con acceso directo en el **menú Inicio** y, si querés,
   en el **escritorio**, con el ícono del gato (también «Vigía gatuno - probar con cámara
@@ -51,7 +51,7 @@ dos traen un ejecutable autocontenido: **no hace falta instalar Python**.
   zonas, ajustes, fotos y las contraseñas guardadas); **por defecto no borra nada**, y en la
   desinstalación silenciosa (`/SILENT`) tampoco.
 - **Portable:**
-  [`VigiaGatuno-v1.3.0-win64.zip`](https://github.com/Gurizzo/Vigia-gatuno/releases/latest/download/VigiaGatuno-v1.3.0-win64.zip).
+  [`VigiaGatuno-v1.4.0-win64.zip`](https://github.com/Gurizzo/Vigia-gatuno/releases/latest/download/VigiaGatuno-v1.4.0-win64.zip).
   Sin instalar: se descomprime en cualquier carpeta.
 
 El aviso de versión nueva ofrece el mismo tipo de descarga que usás: la app instalada, el
