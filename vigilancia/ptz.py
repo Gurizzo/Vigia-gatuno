@@ -53,20 +53,21 @@ class ControlPTZ:
 
     def __init__(self, enviar: Callable[[str, str], ET.Element], url_ptz: str, url_io: str,
                  token: str, reloj: Callable[[], float] = time.time,
-                 guardar_antes: bool = True) -> None:
+                 guardar_antes: bool = True, movida: bool = False) -> None:
         self.enviar = enviar
         self.url_ptz = url_ptz
         self.url_io = url_io
         self.token = token          # perfil de video de la cámara (el mismo que se vigila)
         self.reloj = reloj
         self.guardar_antes = guardar_antes  # guardar la posición de vigilancia antes de mover
-        self.movida = False         # la cámara se movió desde la posición de vigilancia
+        self.movida = movida        # la cámara se movió desde la posición de vigilancia (ya guardado)
         self._parar_en = 0.0
         self._lista = False         # ya se guardó (o se confirmó) la posición en esta sesión
 
     @classmethod
     def abrir(cls, ip: str, usuario: str, clave: str, enviar=None,
-              reloj: Callable[[], float] = time.time, guardar_antes: bool = True) -> "ControlPTZ | None":
+              reloj: Callable[[], float] = time.time, guardar_antes: bool = True,
+              movida: bool = False) -> "ControlPTZ | None":
         """None si la cámara no tiene PTZ o no responde (no es un error: la vista sigue igual)."""
         if enviar is None:
             def enviar(url: str, cuerpo: str) -> ET.Element:
@@ -87,7 +88,7 @@ class ControlPTZ:
             enviar(url_ptz, "<tptz:GetNodes xmlns:tptz=\"" + NS_PTZ + "\"/>")
         except ErrorOnvif:
             return None
-        return cls(enviar, url_ptz, url_io, token, reloj, guardar_antes)
+        return cls(enviar, url_ptz, url_io, token, reloj, guardar_antes, movida)
 
     # --- movimiento -----------------------------------------------------------------------------
     def _cuerpo(self, accion: str, contenido: str = "") -> str:

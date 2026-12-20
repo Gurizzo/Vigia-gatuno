@@ -457,7 +457,8 @@ def _abrir_ptz(almacen: Almacen, camara) -> ControlPTZ | None:
     fisica = almacen.obtener_fisica(camara)
     try:
         return ControlPTZ.abrir(fisica.ip, fisica.usuario, almacen.clave(fisica),
-                                guardar_antes=fisica.guardar_posicion)
+                                guardar_antes=fisica.guardar_posicion,
+                                movida=leer_movida(almacen.archivo_ptz(fisica.id)))
     except Exception as error:  # nunca tumbar la vista por el PTZ; sin detalles (credenciales)
         print(f"PTZ no disponible para «{fisica.nombre}» ({type(error).__name__}).", flush=True)
         return None

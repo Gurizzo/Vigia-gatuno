@@ -7,6 +7,13 @@ config.local.yaml
 capturas/
 evidencias/
 zonas/
+# Configuración de cámaras y ajustes con datos de la casa (en la carpeta de datos, no en el repo).
+camaras.yaml
+ajustes.yaml
+
+# Certificados y claves (por si se copian al repo).
+*.pfx
+*.pem
 
 # Modelos descargados
 modelos/*
