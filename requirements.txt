@@ -1,6 +1,6 @@
 opencv-python==5.1.0.95
 numpy==2.4.6  # 2.5 en adelante exige Python 3.12 (ver .github/dependabot.yml)
-PyYAML==6.0.4
+PyYAML==6.0.5
 python-dotenv==1.2.4
 requests==2.34.2
 certifi==2026.11.20  # certificados del aviso de versión nueva (vigilancia/actualizaciones.py)
